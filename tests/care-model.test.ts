@@ -238,6 +238,18 @@ describe('buildCareRows fertilize', () => {
     expect(fertilize.alert).toBe(false);
   });
 
+  it('a conductivity problem without an open item is due today, with or without a list', () => {
+    for (const todoList of ['todo.plant_care', null]) {
+      const fertilize = row(
+        buildCareRows(input({ care: careInfo({ fertilize: 'sensor' }, todoList), attributes: problems('conductivity') }), now),
+        'fertilize',
+      );
+      expect(fertilize.status).toEqual({ kind: 'due_today' });
+      expect(fertilize.alert).toBe(true);
+      expect(fertilize.done).toBeNull();
+    }
+  });
+
   it('collects every open item of the type for Done', () => {
     const items = [
       item('fertilize', { uid: 'a', due: '2026-11-25' }),
@@ -750,11 +762,12 @@ describe('nextCareRows', () => {
     expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['fertilize', 'water']);
   });
 
-  it('treats an active problem without a due date as due today', () => {
-    const rows = [
-      careRow('water', { kind: 'due', days: 1, date: '2026-11-24' }),
-      careRow('fertilize', { kind: 'none' }, true),
-    ];
+  it('ranks a problem without an item as due today', () => {
+    const rows = buildCareRows(input({
+      care: careInfo({ water: 'interval', fertilize: 'sensor' }),
+      items: [item('water', { due: '2026-11-24' })],
+      attributes: problems('conductivity'),
+    }), now);
     expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['fertilize', 'water']);
   });
 

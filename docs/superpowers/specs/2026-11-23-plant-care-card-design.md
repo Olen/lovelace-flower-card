@@ -140,6 +140,8 @@ A row is red when either:
 - the plant's `problems` contains a problem for that row's sensor (moisture → Water, conductivity → Fertilize, illuminance/DLI → Light), or
 - an open item for that row is due today or overdue.
 
+A problem without an open item (no list, or the plant has not opened one yet) shows "due today", on the care card, the agenda and the flower card's next-care line alike.
+
 ### Display types
 
 `display_type: full | compact`, same names and editor control as the flower card.

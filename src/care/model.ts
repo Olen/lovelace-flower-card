@@ -469,6 +469,8 @@ function buildCareTypeRow(
     status = statusOfDue(due, now);
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
+  } else if (problems.has(key)) {
+    status = { kind: 'due_today' };
   }
 
   const overdueOrToday = status.kind === 'overdue' || status.kind === 'due_today';
@@ -562,7 +564,7 @@ export function daysUntilCare(row: CareRow, now: Date): number | null {
     case 'prediction':
       return row.alert ? 0 : predictionDays(row.status.at, now);
     case 'none':
-      return row.alert ? 0 : null;
+      return null;
   }
 }
 
