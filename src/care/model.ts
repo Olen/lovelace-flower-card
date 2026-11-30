@@ -11,6 +11,15 @@ export interface CareInfo {
   events: Record<CareType, string>;
   next_watering: string | null;
   marker_separator: string;
+  // Left out by older plants; the rows then read the to-do items' markers instead
+  last_done?: Record<CareType, string | null>;
+  open_items?: Record<CareType, OpenItem[] | null>;
+}
+
+/** An open to-do item: its uid and its due date or time, null when undated. */
+export interface OpenItem {
+  uid: string;
+  due: string | null;
 }
 
 export interface TodoItem {
@@ -43,12 +52,7 @@ export interface DoneAction {
 
 /** The open items a snooze moves, each from its own due; `due` is the earliest, the one the window was judged by. */
 export interface SnoozeAction {
-  items: SnoozeItem[];
-  due: string | null;
-}
-
-export interface SnoozeItem {
-  uid: string;
+  items: OpenItem[];
   due: string | null;
 }
 
@@ -569,8 +573,8 @@ export function alertClasses(row: CareRow): string {
   return row.alert === null ? '' : `alert ${row.alert}`;
 }
 
-function snoozeItems(openItems: TodoItem[]): SnoozeItem[] {
-  return openItems.map((item) => ({ uid: item.uid, due: item.due ?? null }));
+function openItemOf(item: TodoItem): OpenItem {
+  return { uid: item.uid, due: item.due ?? null };
 }
 
 function withinSnoozeWindow(due: string, clock: Clock): boolean {
@@ -578,7 +582,7 @@ function withinSnoozeWindow(due: string, clock: Clock): boolean {
 }
 
 /** The earliest due of the open items. Plant always dates its items; an undated one was added by hand and is due today. */
-function earliestDue(openItems: TodoItem[], clock: Clock): string | null {
+function earliestDue(openItems: OpenItem[], clock: Clock): string | null {
   let earliest: string | null = null;
   for (const item of openItems) {
     const due = item.due ?? formatCalendarDay(calendarDay(todayOf(clock)));
@@ -648,6 +652,48 @@ function rowReading(key: RowKey, readings: Readings): RowReading | null {
   return { value: reading.current, min: reading.min, unit: reading.unit, barFraction };
 }
 
+/** The open items and last-done day of one care type, as plant reports them. */
+interface CareTypeState {
+  openItems: OpenItem[];
+  lastDone: string | null;
+}
+
+function withValidDue(item: OpenItem): OpenItem {
+  if (item.due !== null && !isParsableDate(item.due)) {
+    console.warn(`Ignoring unparsable due date on to-do item ${item.uid}: ${item.due}`);
+    return { uid: item.uid, due: null };
+  }
+  return item;
+}
+
+function careTypeStateFromInfo(key: CareType, care: CareInfo): CareTypeState | null {
+  if (care.open_items === undefined || care.last_done === undefined) {
+    return null;
+  }
+  return {
+    openItems: (care.open_items[key] ?? []).map(withValidDue),
+    lastDone: care.last_done[key],
+  };
+}
+
+/** For plants that do not report open items: the items carrying the care type's marker, and the event entity. */
+function careTypeStateFromItems(key: CareType, input: CareRowInput, care: CareInfo): CareTypeState {
+  const keyItems = care.todo_list === null
+    ? []
+    : input.items.filter((item) => careOfItem(item, input.plantEntityId, care.marker_separator) === key).map(withValidDates);
+  const openItems = keyItems.filter((item) => item.status === 'needs_action').map(openItemOf);
+  const completedItems = keyItems.filter((item) => item.status === 'completed');
+  return { openItems, lastDone: input.lastDone[key] ?? newestCompleted(completedItems) };
+}
+
+function careTypeState(key: CareType, input: CareRowInput): CareTypeState {
+  const care = input.care;
+  if (care === null) {
+    return { openItems: [], lastDone: null };
+  }
+  return careTypeStateFromInfo(key, care) ?? careTypeStateFromItems(key, input, care);
+}
+
 function buildCareTypeRow(
   key: CareType,
   input: CareRowInput,
@@ -657,13 +703,7 @@ function buildCareTypeRow(
   const care = input.care;
   const hasList = care !== null && care.todo_list !== null;
   const mode: CareMode = care === null ? 'none' : care.modes[key];
-  const separator = care === null ? '' : care.marker_separator;
-
-  const keyItems = hasList
-    ? input.items.filter((item) => careOfItem(item, input.plantEntityId, separator) === key).map(withValidDates)
-    : [];
-  const openItems = keyItems.filter((item) => item.status === 'needs_action');
-  const completedItems = keyItems.filter((item) => item.status === 'completed');
+  const { openItems, lastDone } = careTypeState(key, input);
   const due = earliestDue(openItems, clock);
 
   let status: RowStatus = { kind: 'none' };
@@ -679,7 +719,6 @@ function buildCareTypeRow(
   }
 
   const overdueOrToday = status.kind === 'overdue' || status.kind === 'due_today';
-  const lastDone = input.lastDone[key] ?? newestCompleted(completedItems);
   const hasOpenItems = openItems.length > 0;
   const uids = openItems.map((item) => item.uid);
 
@@ -692,7 +731,7 @@ function buildCareTypeRow(
 
   let snooze: CareRow['snooze'] = null;
   if (hasList && due !== null && withinSnoozeWindow(due, clock)) {
-    snooze = { items: snoozeItems(openItems), due };
+    snooze = { items: openItems, due };
   }
 
   const row: CareRow = {
@@ -875,7 +914,8 @@ export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
   const rows: CareRow[] = [];
   for (const group of taskGroups(input)) {
     // A group always has open items, so it always has a due
-    const due = earliestDue(group.open, clock) as string;
+    const open = group.open.map(openItemOf);
+    const due = earliestDue(open, clock) as string;
     const status = statusOfDue(due, clock);
     const overdueOrToday = status.kind === 'overdue' || status.kind === 'due_today';
     const uids = group.open.map((item) => item.uid);
@@ -887,7 +927,7 @@ export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
       intervalDays: null,
       texts: [],
       done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false },
-      snooze: withinSnoozeWindow(due, clock) ? { items: snoozeItems(group.open), due } : null,
+      snooze: withinSnoozeWindow(due, clock) ? { items: open, due } : null,
       progress: null,
       reading: null,
       task: { slug: group.slug, summary: summaryOf(group.open, due), plants: group.plants },
@@ -896,11 +936,13 @@ export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
   return rows.sort((a, b) => (daysUntilCare(a, clock) ?? 0) - (daysUntilCare(b, clock) ?? 0));
 }
 
-/** A to-do item of the plant that was completed today in Home Assistant's zone. */
+/** Care given to the plant today in Home Assistant's zone. */
 export interface CompletedCare {
-  uid: string;
+  // The to-do item's uid; plant and care type for a built-in type read from plant's last_done
+  id: string;
   key: AnyRowKey;
-  summary: string;
+  // The item's own summary for a custom task; built-in types are titled by the card
+  summary: string | null;
 }
 
 function completedKey(item: TodoItem, plantEntityId: string, separator: string): AnyRowKey | null {
@@ -915,14 +957,26 @@ function completedKey(item: TodoItem, plantEntityId: string, separator: string):
   return null;
 }
 
-/** The plant's items completed today; lists that keep no completion time give none. */
+function careTypesDoneToday(plantEntityId: string, lastDone: Record<CareType, string | null>, today: number, timeZone: string): CompletedCare[] {
+  const completed: CompletedCare[] = [];
+  for (const careType of CARE_TYPES) {
+    const day = lastDone[careType];
+    if (day !== null && dayOf(day, timeZone) === today) {
+      completed.push({ id: `${plantEntityId}|${careType}`, key: careType, summary: null });
+    }
+  }
+  return completed;
+}
+
+/** The plant's care done today: built-in types from plant's last_done, else (and custom tasks always) from items completed today. */
 export function completedToday(input: CareRowInput, clock: Clock): CompletedCare[] {
   const care = input.care;
   if (care === null || care.todo_list === null) {
     return [];
   }
   const today = calendarDay(todayOf(clock));
-  const completed: CompletedCare[] = [];
+  const lastDone = care.last_done;
+  const completed = lastDone === undefined ? [] : careTypesDoneToday(input.plantEntityId, lastDone, today, clock.timeZone);
   for (const rawItem of input.items) {
     if (rawItem.status !== 'completed') {
       continue;
@@ -932,9 +986,10 @@ export function completedToday(input: CareRowInput, clock: Clock): CompletedCare
       continue;
     }
     const key = completedKey(item, input.plantEntityId, care.marker_separator);
-    if (key !== null) {
-      completed.push({ uid: item.uid, key, summary: item.summary });
+    if (key === null || (lastDone !== undefined && isCareType(key))) {
+      continue;
     }
+    completed.push({ id: item.uid, key, summary: isTaskKey(key) ? item.summary : null });
   }
   return completed;
 }

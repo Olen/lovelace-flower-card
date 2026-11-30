@@ -15,10 +15,10 @@ import {
     isDoneDate,
     isTaskKey,
     msUntilMidnight,
+    OpenItem,
     Readings,
     readingsFromPlantInfo,
     snoozedDueUpdate,
-    SnoozeItem,
     skipInterval,
     skippedDueUpdate,
     statusLabel,
@@ -82,6 +82,8 @@ function openTodoList(hass: CareHass, list: string, cardName: string): TodoListS
 
 function subscribeTodoList(hass: CareHass, list: string, share: TodoListShare, cardName: string): void {
     share.failed = false;
+    // The first message is the list as it is now, which the plant info just fetched has already read
+    let firstMessage = true;
     const attempt = hass.connection.subscribeMessage<TodoSubscriptionMessage>(
         (message) => {
             // Messages for a list we have just left can still arrive before the unsubscribe lands
@@ -90,6 +92,10 @@ function subscribeTodoList(hass: CareHass, list: string, share: TodoListShare, c
             }
             todoListsWarned.delete(list);
             share.items = message.items;
+            if (!firstMessage) {
+                plantInfoCache.listChanged(hass, list, cardName);
+            }
+            firstMessage = false;
             for (const listener of share.listeners) {
                 listener();
             }
@@ -190,10 +196,18 @@ interface PlantInfoEntry {
     result: Record<string, unknown> | undefined;
     failed: boolean;
     fetchedAt: number;
+    fetching: boolean;
+    // The list changed while a fetch was out, so its answer may predate the change
+    stale: boolean;
     listeners: Set<PlantInfoListener>;
 }
 
-/** `plant/get_info` results shared by every card showing a plant, fetched at most once a minute per plant. */
+function todoListOf(result: Record<string, unknown> | undefined): string | null {
+    const care = result?.care as CareInfo | null | undefined;
+    return care?.todo_list ?? null;
+}
+
+/** `plant/get_info` results shared by every card showing a plant, fetched once a minute per plant and whenever its list changes. */
 export class PlantInfoCache {
     private entries = new Map<string, PlantInfoEntry>();
 
@@ -225,21 +239,48 @@ export class PlantInfoCache {
         if (entry === undefined) {
             return;
         }
-        const now = Date.now();
-        if (now <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
+        if (Date.now() <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
             return;
         }
-        entry.fetchedAt = now;
+        this.fetch(hass, plant, entry, cardName);
+    }
+
+    /** Fetches again every plant whose care items are in the list, as the answer reads the list. */
+    listChanged(hass: CareHass, list: string, cardName: string): void {
+        for (const [plant, entry] of this.entries) {
+            if (todoListOf(entry.result) === list) {
+                this.fetch(hass, plant, entry, cardName);
+            }
+        }
+    }
+
+    private fetch(hass: CareHass, plant: string, entry: PlantInfoEntry, cardName: string): void {
+        // One fetch at a time per plant, so an older answer can never land after a newer one
+        if (entry.fetching) {
+            entry.stale = true;
+            return;
+        }
+        entry.fetching = true;
+        entry.fetchedAt = Date.now();
         hass.callWS<PlantInfoReply>({ type: 'plant/get_info', entity_id: plant }).then(
             (reply) => {
                 entry.result = reply.result;
-                this.announce(plant, entry, false);
+                this.answered(hass, plant, entry, false, cardName);
             },
             (err: unknown) => {
                 console.warn(`${cardName}: Failed to fetch data for ${plant}:`, err);
-                this.announce(plant, entry, true);
+                this.answered(hass, plant, entry, true, cardName);
             },
         );
+    }
+
+    private answered(hass: CareHass, plant: string, entry: PlantInfoEntry, failed: boolean, cardName: string): void {
+        entry.fetching = false;
+        this.announce(plant, entry, failed);
+        if (entry.stale && this.entries.get(plant) === entry) {
+            entry.stale = false;
+            this.fetch(hass, plant, entry, cardName);
+        }
     }
 
     private announce(plant: string, entry: PlantInfoEntry, failed: boolean): void {
@@ -256,7 +297,7 @@ export class PlantInfoCache {
     private entry(plant: string): PlantInfoEntry {
         let entry = this.entries.get(plant);
         if (entry === undefined) {
-            entry = { result: undefined, failed: false, fetchedAt: 0, listeners: new Set() };
+            entry = { result: undefined, failed: false, fetchedAt: 0, fetching: false, stale: false, listeners: new Set() };
             this.entries.set(plant, entry);
         }
         return entry;
@@ -489,7 +530,7 @@ export function completeCareRow(hass: CareHass, list: string, row: CareRow, card
 }
 
 /** Moves every open item of the row to the due date `dueOf` gives it. */
-function moveCareRow(hass: CareHass, list: string, row: CareRow, dueOf: (item: SnoozeItem, clock: Clock) => DueUpdate, cardName: string): void {
+function moveCareRow(hass: CareHass, list: string, row: CareRow, dueOf: (item: OpenItem, clock: Clock) => DueUpdate, cardName: string): void {
     const snooze = row.snooze;
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
