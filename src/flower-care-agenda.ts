@@ -439,7 +439,7 @@ export default class FlowerCareAgenda extends LitElement {
         const key = `${task.plant}:${task.row.key}`;
         const actions = renderRowActions(this._hass, task.row, {
             toggleSnoozeMenu: () => { this.snoozeMenu = this.snoozeMenu === key ? null : key; },
-            pressDone: () => pressCareDone(this._hass, this.dialog, this.listOf(task), task.row, CARD_LABEL),
+            pressDone: () => pressCareDone(this._hass, this.dialog, this.listOf(task), task.plant, task.row, CARD_LABEL),
         });
         return html`
             <div class="agenda-item">
@@ -530,7 +530,7 @@ export default class FlowerCareAgenda extends LitElement {
     }
 
     private completedTitle(entry: CompletedEntry): string {
-        if (isTaskKey(entry.key)) {
+        if (entry.summary !== null) {
             return entry.summary;
         }
         return localize(this._hass, `care_row_${entry.key}`);

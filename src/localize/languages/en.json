@@ -62,6 +62,7 @@
   "care_confirm_sensor_water": "The sensor has not seen a watering. Mark as done anyway?",
   "care_confirm_sensor_fertilize": "The sensor has not seen a fertilizing. Mark as done anyway?",
   "care_confirm_done": "Mark as done",
+  "care_done_on": "Done on",
   "care_cancel": "Cancel",
   "care_snooze": "Snooze",
   "care_snooze_1d": "1 day",

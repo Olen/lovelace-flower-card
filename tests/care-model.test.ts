@@ -424,6 +424,53 @@ describe('last done', () => {
   });
 });
 
+describe('built-in rows from plant\'s open items and last done', () => {
+  function reported(overrides: Partial<CareInfo> = {}): CareInfo {
+    return {
+      ...careInfo({ water: 'interval' }),
+      intervals: { water: 7, fertilize: 0, repot: 0, prune: 0 },
+      last_done: { water: '2026-11-17', fertilize: null, repot: null, prune: null },
+      open_items: { water: [{ uid: 'u1', due: '2026-11-24' }], fertilize: [], repot: [], prune: [] },
+      ...overrides,
+    };
+  }
+
+  it('takes the due, Done and last done from plant, not from the item markers', () => {
+    const markedItems = [item('water', { uid: 'marked', due: '2026-11-20' }), item('water', { uid: 'old', status: 'completed', completed: '2026-11-22T09:00:00+01:00' })];
+    const water = row(buildCareRows(input({ care: reported(), items: markedItems, lastDone: { water: '2026-11-22T09:00:00+01:00' } }), clock), 'water');
+    expect(water.status).toEqual({ kind: 'due', days: 1, date: '2026-11-24' });
+    expect(water.done).toEqual({ uids: ['u1'], emphasis: 'outlined', sensor: false });
+    expect(water.snooze).toEqual({ items: [{ uid: 'u1', due: '2026-11-24' }], due: '2026-11-24' });
+    expect(water.lastDone).toBe('2026-11-17');
+    expect(water.progress).toBeCloseTo(6 / 7);
+  });
+
+  it('shows last done but offers no Done without a working list', () => {
+    const care = reported({ todo_list: null, open_items: { water: null, fertilize: null, repot: null, prune: null } });
+    const water = row(buildCareRows(input({ care }), clock), 'water');
+    expect(water.status).toEqual({ kind: 'none' });
+    expect(water.done).toBeNull();
+    expect(water.lastDone).toBe('2026-11-17');
+  });
+
+  it('still builds custom task rows from the markers', () => {
+    const rows = buildTaskRows(input({ care: reported(), items: [item('task:fill', { due: '2026-11-23' })] }), clock);
+    expect(rows.map((r) => r.key)).toEqual(['task:fill']);
+  });
+
+  it('takes care done today from last done, and custom tasks from the items', () => {
+    const care = reported({ last_done: { water: '2026-11-23', fertilize: '2026-11-22', repot: null, prune: null } });
+    const items = [
+      item('water', { uid: 'w', status: 'completed', completed: '2026-11-23T08:00:00Z' }),
+      item('task:fill', { uid: 't', summary: 'Fill cistern', status: 'completed', completed: '2026-11-23T08:00:00Z' }),
+    ];
+    expect(completedToday(input({ care, items }), clock)).toEqual([
+      { id: `${PLANT}|water`, key: 'water', summary: null },
+      { id: 't', key: 'task:fill', summary: 'Fill cistern' },
+    ]);
+  });
+});
+
 describe('progress and snooze on rows', () => {
   it('sets progress on interval rows with last done and due', () => {
     const water = row(
@@ -1061,8 +1108,8 @@ describe('completedToday', () => {
       { uid: 'o', summary: 'Water other', status: 'completed', completed: '2026-11-23T08:00:00Z', description: `plant.other${SEP}water` } as TodoItem,
     ];
     expect(completedToday(input({ items }), clock)).toEqual([
-      { uid: 'w', key: 'water', summary: 'Do water' },
-      { uid: 't', key: 'task:fill_cistern', summary: 'Fill cistern' },
+      { id: 'w', key: 'water', summary: null },
+      { id: 't', key: 'task:fill_cistern', summary: 'Fill cistern' },
     ]);
   });
 });

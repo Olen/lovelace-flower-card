@@ -1,4 +1,4 @@
-import { HTMLTemplateResult, ReactiveController, ReactiveControllerHost, html } from 'lit';
+import { HTMLTemplateResult, ReactiveController, ReactiveControllerHost, html, nothing } from 'lit';
 import { UnsubscribeFunc } from 'home-assistant-js-websocket';
 import {
     buildCareRows,
@@ -11,16 +11,19 @@ import {
     DueUpdate,
     dueUpdateOn,
     formatCareDate,
+    isCareType,
+    isDoneDate,
     isTaskKey,
     msUntilMidnight,
+    OpenItem,
     Readings,
     readingsFromPlantInfo,
     snoozedDueUpdate,
-    SnoozeItem,
     skipInterval,
     skippedDueUpdate,
     statusLabel,
     TodoItem,
+    todayDate,
 } from './model';
 import { HomeAssistantEntity } from '../types/flower-card-types';
 import { getHassLanguage, HassLanguageContext, localize, localizeWith } from '../localize/localize';
@@ -35,6 +38,7 @@ interface WebSocketMessage {
 export interface CareHass extends HassLanguageContext {
     config: { time_zone: string };
     states: Record<string, HomeAssistantEntity>;
+    services: Record<string, Record<string, unknown> | undefined>;
     connection: {
         subscribeMessage<Message>(callback: (message: Message) => void, message: WebSocketMessage): Promise<UnsubscribeFunc>;
     };
@@ -78,6 +82,8 @@ function openTodoList(hass: CareHass, list: string, cardName: string): TodoListS
 
 function subscribeTodoList(hass: CareHass, list: string, share: TodoListShare, cardName: string): void {
     share.failed = false;
+    // The first message is the list as it is now, which the plant info just fetched has already read
+    let firstMessage = true;
     const attempt = hass.connection.subscribeMessage<TodoSubscriptionMessage>(
         (message) => {
             // Messages for a list we have just left can still arrive before the unsubscribe lands
@@ -86,6 +92,10 @@ function subscribeTodoList(hass: CareHass, list: string, share: TodoListShare, c
             }
             todoListsWarned.delete(list);
             share.items = message.items;
+            if (!firstMessage) {
+                plantInfoCache.listChanged(hass, list, cardName);
+            }
+            firstMessage = false;
             for (const listener of share.listeners) {
                 listener();
             }
@@ -186,10 +196,18 @@ interface PlantInfoEntry {
     result: Record<string, unknown> | undefined;
     failed: boolean;
     fetchedAt: number;
+    fetching: boolean;
+    // The list changed while a fetch was out, so its answer may predate the change
+    stale: boolean;
     listeners: Set<PlantInfoListener>;
 }
 
-/** `plant/get_info` results shared by every card showing a plant, fetched at most once a minute per plant. */
+function todoListOf(result: Record<string, unknown> | undefined): string | null {
+    const care = result?.care as CareInfo | null | undefined;
+    return care?.todo_list ?? null;
+}
+
+/** `plant/get_info` results shared by every card showing a plant, fetched once a minute per plant and whenever its list changes. */
 export class PlantInfoCache {
     private entries = new Map<string, PlantInfoEntry>();
 
@@ -221,21 +239,48 @@ export class PlantInfoCache {
         if (entry === undefined) {
             return;
         }
-        const now = Date.now();
-        if (now <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
+        if (Date.now() <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
             return;
         }
-        entry.fetchedAt = now;
+        this.fetch(hass, plant, entry, cardName);
+    }
+
+    /** Fetches again every plant whose care items are in the list, as the answer reads the list. */
+    listChanged(hass: CareHass, list: string, cardName: string): void {
+        for (const [plant, entry] of this.entries) {
+            if (todoListOf(entry.result) === list) {
+                this.fetch(hass, plant, entry, cardName);
+            }
+        }
+    }
+
+    private fetch(hass: CareHass, plant: string, entry: PlantInfoEntry, cardName: string): void {
+        // One fetch at a time per plant, so an older answer can never land after a newer one
+        if (entry.fetching) {
+            entry.stale = true;
+            return;
+        }
+        entry.fetching = true;
+        entry.fetchedAt = Date.now();
         hass.callWS<PlantInfoReply>({ type: 'plant/get_info', entity_id: plant }).then(
             (reply) => {
                 entry.result = reply.result;
-                this.announce(plant, entry, false);
+                this.answered(hass, plant, entry, false, cardName);
             },
             (err: unknown) => {
                 console.warn(`${cardName}: Failed to fetch data for ${plant}:`, err);
-                this.announce(plant, entry, true);
+                this.answered(hass, plant, entry, true, cardName);
             },
         );
+    }
+
+    private answered(hass: CareHass, plant: string, entry: PlantInfoEntry, failed: boolean, cardName: string): void {
+        entry.fetching = false;
+        this.announce(plant, entry, failed);
+        if (entry.stale && this.entries.get(plant) === entry) {
+            entry.stale = false;
+            this.fetch(hass, plant, entry, cardName);
+        }
     }
 
     private announce(plant: string, entry: PlantInfoEntry, failed: boolean): void {
@@ -252,7 +297,7 @@ export class PlantInfoCache {
     private entry(plant: string): PlantInfoEntry {
         let entry = this.entries.get(plant);
         if (entry === undefined) {
-            entry = { result: undefined, failed: false, fetchedAt: 0, listeners: new Set() };
+            entry = { result: undefined, failed: false, fetchedAt: 0, fetching: false, stale: false, listeners: new Set() };
             this.entries.set(plant, entry);
         }
         return entry;
@@ -310,20 +355,30 @@ export class MidnightRefresh implements ReactiveController {
     }
 }
 
-/** The "not due yet, mark as done?" dialog. */
+/** The "mark as done?" dialog, optionally with a "Done on" date. */
 export class ConfirmDoneDialog {
     private host: ReactiveControllerHost;
     private text = '';
-    private onConfirm: (() => void) | null = null;
+    private onConfirm: ((date: string | null) => void) | null = null;
+    // Today, when the dialog offers a "Done on" field; it is the field's default and latest choice
+    private today: string | null = null;
+    private date = '';
 
     constructor(host: ReactiveControllerHost) {
         this.host = host;
     }
 
-    ask(text: string, onConfirm: () => void): void {
+    /** `onConfirm` gets the picked date, or null when `today` is null and the dialog has no date field. */
+    ask(text: string, onConfirm: (date: string | null) => void, today: string | null = null): void {
         this.text = text;
         this.onConfirm = onConfirm;
+        this.today = today;
+        this.date = today ?? '';
         this.host.requestUpdate();
+    }
+
+    setDate(date: string): void {
+        this.date = date;
     }
 
     close(): void {
@@ -340,8 +395,28 @@ export class ConfirmDoneDialog {
         if (onConfirm === null) {
             throw new Error('No action to confirm');
         }
-        onConfirm();
+        if (this.today === null) {
+            onConfirm(null);
+        } else if (isDoneDate(this.date, this.today)) {
+            onConfirm(this.date);
+        } else {
+            // The field marks itself invalid; the dialog stays open for a better date
+            return;
+        }
         this.close();
+    }
+
+    private renderDateField(hass: HassLanguageContext): HTMLTemplateResult | typeof nothing {
+        if (this.today === null) {
+            return nothing;
+        }
+        // A native date field: HA's own date picker is not loaded on every dashboard
+        return html`
+            <label class="care-done-on">
+                ${localize(hass, 'care_done_on')}
+                <input type="date" required max="${this.today}" .value="${this.date}"
+                    @input="${(event: Event) => this.setDate((event.target as HTMLInputElement).value)}">
+            </label>`;
     }
 
     render(hass: HassLanguageContext): HTMLTemplateResult {
@@ -360,6 +435,7 @@ export class ConfirmDoneDialog {
                 @closed="${() => this.close()}"
             >
                 <div>${this.text}</div>
+                ${this.renderDateField(hass)}
                 <div slot="footer" class="care-confirm-actions">
                     <ha-button appearance="plain" @click="${() => this.close()}">
                         ${localize(hass, 'care_cancel')}
@@ -403,18 +479,44 @@ export function careStatusText(hass: CareHass, row: CareRow, clock: Clock): stri
     return localizeWith(hass, label.key, values);
 }
 
+/** Whether Done can be given an earlier date: plant records that for its own care types only. */
+function backdatable(hass: CareHass, row: CareRow): boolean {
+    return isCareType(row.key) && hass.services.plant?.mark_cared !== undefined;
+}
+
 /** Completes the row's open items, asking first when the task is not due yet. */
-export function pressCareDone(hass: CareHass, dialog: ConfirmDoneDialog, list: string, row: CareRow, cardName: string): void {
+export function pressCareDone(hass: CareHass, dialog: ConfirmDoneDialog, list: string, plant: string, row: CareRow, cardName: string): void {
     const confirmation = doneConfirmation(row);
     if (confirmation === null) {
         completeCareRow(hass, list, row, cardName);
         return;
     }
+    const clock = careClock(hass);
     const values: Record<string, string> = {};
     if (confirmation.date !== null) {
-        values.date = formatCareDate(confirmation.date, getHassLanguage(hass), careClock(hass).timeZone);
+        values.date = formatCareDate(confirmation.date, getHassLanguage(hass), clock.timeZone);
     }
-    dialog.ask(localizeWith(hass, confirmation.key, values), () => completeCareRow(hass, list, row, cardName));
+    const today = backdatable(hass, row) ? todayDate(clock) : null;
+    dialog.ask(
+        localizeWith(hass, confirmation.key, values),
+        (date) => {
+            if (date === null || date === today) {
+                completeCareRow(hass, list, row, cardName);
+            } else {
+                markCaredOn(hass, plant, row, date, cardName);
+            }
+        },
+        today,
+    );
+}
+
+/** Records the row's care on an earlier day; plant completes the open items and plans the next one from that day. */
+export function markCaredOn(hass: CareHass, plant: string, row: CareRow, date: string, cardName: string): void {
+    if (!isCareType(row.key)) {
+        throw new Error(`Plant does not record the ${row.key} row`);
+    }
+    hass.callService('plant', 'mark_cared', { care: row.key, date }, { entity_id: plant })
+        .catch((err: unknown) => console.warn(`${cardName}: Failed to mark ${row.key} as done on ${date}:`, err));
 }
 
 export function completeCareRow(hass: CareHass, list: string, row: CareRow, cardName: string): void {
@@ -428,7 +530,7 @@ export function completeCareRow(hass: CareHass, list: string, row: CareRow, card
 }
 
 /** Moves every open item of the row to the due date `dueOf` gives it. */
-function moveCareRow(hass: CareHass, list: string, row: CareRow, dueOf: (item: SnoozeItem, clock: Clock) => DueUpdate, cardName: string): void {
+function moveCareRow(hass: CareHass, list: string, row: CareRow, dueOf: (item: OpenItem, clock: Clock) => DueUpdate, cardName: string): void {
     const snooze = row.snooze;
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
@@ -564,7 +666,7 @@ export class CareTasksController implements ReactiveController {
     }
 
     pressDone(row: CareRow): void {
-        pressCareDone(this.requireHass(), this.dialog, this.list(row), row, this.cardName);
+        pressCareDone(this.requireHass(), this.dialog, this.list(row), this.requirePlant(), row, this.cardName);
     }
 
     snooze(row: CareRow, days: number): void {
@@ -592,6 +694,13 @@ export class CareTasksController implements ReactiveController {
             throw new Error(`${this.cardName}: hass is not set yet`);
         }
         return this.hass;
+    }
+
+    private requirePlant(): string {
+        if (this.plant === undefined) {
+            throw new Error(`${this.cardName}: no plant is set`);
+        }
+        return this.plant;
     }
 
     private list(row: CareRow): string {
