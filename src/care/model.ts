@@ -102,7 +102,30 @@ export interface CareRowInput {
 
 export const SNOOZE_WINDOW_DAYS = 2;
 
-const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
+/** The built-in care types, in row order. */
+export const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
+
+export function isCareType(key: AnyRowKey): key is CareType {
+  return (CARE_TYPES as string[]).includes(key);
+}
+
+/** The `show_care` config values and the rows they select, in row order. */
+export const SHOW_CARE_ROWS: { value: string; row: RowKey }[] = [
+  { value: 'care_watering', row: 'water' },
+  { value: 'care_fertilization', row: 'fertilize' },
+  { value: 'care_repotting', row: 'repot' },
+  { value: 'care_pruning', row: 'prune' },
+  { value: 'care_sunlight', row: 'light' },
+  { value: 'care_soil', row: 'soil' },
+];
+
+export function showCareValueOf(row: RowKey): string {
+  const found = SHOW_CARE_ROWS.find((entry) => entry.row === row);
+  if (found === undefined) {
+    throw new Error(`No show_care value selects the ${row} row`);
+  }
+  return found.value;
+}
 
 const TEXT_ATTRIBUTE: Record<RowKey, string | null> = {
   water: 'care_watering',
@@ -405,35 +428,32 @@ export function statusLabel(status: RowStatus, clock: Clock): StatusLabel | null
     case 'due_today':
       return { key: 'care_status_due_today' };
     case 'overdue':
+      if (status.days === 1) {
+        return { key: 'care_status_overdue_one' };
+      }
       return { key: 'care_status_overdue', n: status.days };
   }
 }
 
-const ROW_OF_SHOW_CARE = new Map<string, RowKey>([
-  ['care_watering', 'water'],
-  ['care_fertilization', 'fertilize'],
-  ['care_repotting', 'repot'],
-  ['care_pruning', 'prune'],
-  ['care_sunlight', 'light'],
-  ['care_soil', 'soil'],
-]);
+const ALL_ROW_KEYS: RowKey[] = SHOW_CARE_ROWS.map((entry) => entry.row);
 
-export function rowKeysFromShowCare(showCare: unknown): Set<RowKey> {
-  const valid = [...ROW_OF_SHOW_CARE.keys()].join(', ');
+/** The rows a `show_care` config selects; `allowed` narrows the accepted rows (the agenda lists care types only). */
+export function rowKeysFromShowCare(showCare: unknown, allowed: RowKey[] = ALL_ROW_KEYS): Set<RowKey> {
+  const valid = allowed.map(showCareValueOf).join(', ');
   // The editor writes [] when every chip is cleared; a bare `show_care:` in YAML is null
   if (showCare === undefined || showCare === null || (Array.isArray(showCare) && showCare.length === 0)) {
-    return new Set(ROW_OF_SHOW_CARE.values());
+    return new Set(allowed);
   }
   if (!Array.isArray(showCare)) {
     throw new Error(`show_care must be a list of: ${valid}`);
   }
   const keys = new Set<RowKey>();
   for (const value of showCare) {
-    const key = ROW_OF_SHOW_CARE.get(value);
-    if (key === undefined) {
+    const entry = SHOW_CARE_ROWS.find((candidate) => candidate.value === value);
+    if (entry === undefined || !allowed.includes(entry.row)) {
       throw new Error(`Unknown show_care value "${value}". Valid values: ${valid}`);
     }
-    keys.add(key);
+    keys.add(entry.row);
   }
   return keys;
 }
@@ -702,8 +722,6 @@ export function buildCareRows(input: CareRowInput, clock: Clock): CareRow[] {
 
 export const NEXT_CARE_LIMIT = 2;
 
-const CARE_ROW_KEYS = new Set<RowKey>(CARE_TYPES);
-
 /** Days until the row needs doing: negative when overdue, null when it has nothing to do. */
 export function daysUntilCare(row: CareRow, clock: Clock): number | null {
   switch (row.status.kind) {
@@ -725,7 +743,7 @@ export function daysUntilCare(row: CareRow, clock: Clock): number | null {
 export function nextCareRows(rows: CareRow[], clock: Clock): CareRow[] {
   const candidates: { row: CareRow; days: number }[] = [];
   for (const row of rows) {
-    if (!isTaskKey(row.key) && !CARE_ROW_KEYS.has(row.key)) {
+    if (!isTaskKey(row.key) && !isCareType(row.key)) {
       continue;
     }
     const days = daysUntilCare(row, clock);

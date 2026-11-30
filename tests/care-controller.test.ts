@@ -540,7 +540,8 @@ describe('careStatusText', () => {
   it.each([
     [{ kind: 'none' }, ''],
     [{ kind: 'due_today' }, 'due today'],
-    [{ kind: 'overdue', days: 3 }, 'overdue 3 d'],
+    [{ kind: 'overdue', days: 3 }, '3 days late'],
+    [{ kind: 'overdue', days: 1 }, '1 day late'],
     [{ kind: 'due', days: 1, date: '2026-11-24' }, 'due tomorrow (24 Nov)'],
     [{ kind: 'due', days: 9, date: '2026-12-02' }, 'due in 9 days (2 Dec)'],
     [{ kind: 'prediction', at: '2026-11-23T20:00:00+01:00' }, 'dry today at this rate'],

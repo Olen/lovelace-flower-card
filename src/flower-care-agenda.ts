@@ -17,18 +17,23 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, Clock, isTaskKey } from './care/model';
+import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, showCareValueOf } from './care/model';
+import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
     agendaSummary,
     agendaTasks,
+    applyFilter,
     AgendaGroup,
     AgendaTask,
     bulkWaterTasks,
     DEFAULT_DAYS,
+    filterChips,
+    FilterKind,
     GroupBy,
     groupByArea,
     groupByDue,
+    laterTasks,
     plantArea,
     plantsInScope,
     PlantRows,
@@ -41,19 +46,6 @@ import { localize, localizeWith } from './localize/localize';
 import { entityDisplayName, getConfigFormLanguage, moreInfo, resolveEntityPicture } from './utils/utils';
 
 const CARD_LABEL = 'Flower care agenda';
-const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
-// The care-type chips, plus one for all custom tasks
-type FilterKind = CareType | 'task';
-const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
-
-function filterKindOf(task: AgendaTask): FilterKind {
-    return isTaskKey(task.row.key) ? 'task' : task.row.key as CareType;
-}
-const SNOOZE_CHOICES: { days: number; label: string }[] = [
-    { days: 1, label: 'care_snooze_1d' },
-    { days: 3, label: 'care_snooze_3d' },
-    { days: 7, label: 'care_snooze_1w' },
-];
 
 export function validateAgendaConfig(config: Partial<FlowerCareAgendaConfig>): FlowerCareAgendaConfig {
     validateAgendaOptions(config);
@@ -205,7 +197,7 @@ export default class FlowerCareAgenda extends LitElement {
     static getConfigForm() {
         const language = getConfigFormLanguage();
         const careOptions = CARE_TYPES.map((careType) => ({
-            value: { water: 'care_watering', fertilize: 'care_fertilization', repot: 'care_repotting', prune: 'care_pruning' }[careType],
+            value: showCareValueOf(careType),
             label: localize({ language }, `care_row_${careType}`),
         }));
         return {
@@ -370,10 +362,11 @@ export default class FlowerCareAgenda extends LitElement {
     private renderThumb(task: AgendaTask): HTMLTemplateResult {
         const url = this.pictureUrl.get(task.plant);
         const open = () => moreInfo(this, task.plant);
+        // The row text is the keyboard target for the same action
         if (url) {
-            return html`<img class="agenda-thumb" src="${url}" alt="" @click="${open}">`;
+            return html`<img class="agenda-thumb" src="${url}" alt="" aria-hidden="true" @click="${open}">`;
         }
-        return html`<div class="agenda-thumb placeholder" @click="${open}"><ha-icon .icon="${'mdi:flower'}"></ha-icon></div>`;
+        return html`<div class="agenda-thumb placeholder" aria-hidden="true" @click="${open}"><ha-icon .icon="${'mdi:flower'}"></ha-icon></div>`;
     }
 
     private renderWhen(task: AgendaTask, clock: Clock): HTMLTemplateResult {
@@ -387,30 +380,18 @@ export default class FlowerCareAgenda extends LitElement {
             </div>`;
     }
 
-    private renderActions(task: AgendaTask, key: string): HTMLTemplateResult {
-        const row: CareRow = task.row;
-        return html`
-            <span class="agenda-actions">
-                ${row.snooze === null ? nothing : html`
-                    <button class="agenda-icon-button" title="${localize(this._hass, 'care_snooze')}"
-                        @click="${() => { this.snoozeMenu = this.snoozeMenu === key ? null : key; }}">
-                        <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
-                    </button>`}
-                ${row.done === null ? nothing : html`
-                    <button class="care-button ${row.done.emphasis}"
-                        @click="${() => pressCareDone(this._hass, this.dialog, this.listOf(task), row, CARD_LABEL)}">
-                        ${localize(this._hass, 'care_done')}
-                    </button>`}
-            </span>`;
-    }
-
     private renderTask(task: AgendaTask, clock: Clock): HTMLTemplateResult {
         const key = `${task.plant}:${task.row.key}`;
+        const actions = renderRowActions(this._hass, task.row, {
+            toggleSnoozeMenu: () => { this.snoozeMenu = this.snoozeMenu === key ? null : key; },
+            pressDone: () => pressCareDone(this._hass, this.dialog, this.listOf(task), task.row, CARD_LABEL),
+        });
         return html`
             <div class="agenda-item">
                 <div class="agenda-row ${alertClasses(task.row)}">
                     ${this.renderThumb(task)}
-                    <div class="agenda-text" @click="${() => moreInfo(this, task.plant)}">
+                    <div class="agenda-text" role="button" tabindex="0"
+                        @click="${() => moreInfo(this, task.plant)}" @keydown="${onActivateKey(() => moreInfo(this, task.plant))}">
                         <div class="agenda-what">
                             <ha-icon .icon="${careRowIcon(task.row)}"></ha-icon>
                             <span class="agenda-plant">${task.names.join(', ')}</span>
@@ -418,15 +399,9 @@ export default class FlowerCareAgenda extends LitElement {
                         </div>
                         ${this.renderWhen(task, clock)}
                     </div>
-                    ${this.renderActions(task, key)}
+                    ${actions}
                 </div>
-                ${this.snoozeMenu === key ? html`
-                    <div class="agenda-snooze-menu">
-                        ${SNOOZE_CHOICES.map((choice) => html`
-                            <button class="care-button outlined" @click="${() => this.snooze(task, choice.days)}">
-                                +${localize(this._hass, choice.label)}
-                            </button>`)}
-                    </div>` : nothing}
+                ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, (days) => this.snooze(task, days))}
             </div>`;
     }
 
@@ -466,14 +441,14 @@ export default class FlowerCareAgenda extends LitElement {
         if (!this.config?.show_filters) {
             return nothing;
         }
-        const areas = [...new Set(tasks.map((task) => task.area ?? ''))].sort((a, b) => this.areaName(a).localeCompare(this.areaName(b)));
-        const kinds = FILTER_KINDS.filter((kind) => tasks.some((task) => filterKindOf(task) === kind));
+        const { areas, kinds } = filterChips(tasks);
+        areas.sort((a, b) => this.areaName(a).localeCompare(this.areaName(b)));
         return html`
             <div class="agenda-chips">
-                ${areas.length > 1 ? areas.map((area) => html`
+                ${areas.map((area) => html`
                     <button class="agenda-chip" aria-pressed="${this.filterArea === area}" @click="${() => this.toggleFilterArea(area)}">
                         ${this.areaName(area)}
-                    </button>`) : nothing}
+                    </button>`)}
                 ${kinds.map((kind) => html`
                     <button class="agenda-chip" aria-pressed="${this.filterCare === kind}" @click="${() => this.toggleFilterCare(kind)}">
                         <ha-icon .icon="${kind === 'task' ? TASK_ICON : careRowIcons[kind]}"></ha-icon>${localize(this._hass, kind === 'task' ? 'agenda_tasks' : `care_row_${kind}`)}
@@ -482,15 +457,8 @@ export default class FlowerCareAgenda extends LitElement {
     }
 
     private filtered(tasks: AgendaTask[]): AgendaTask[] {
-        return tasks.filter((task) => {
-            if (this.filterArea !== null && (task.area ?? '') !== this.filterArea) {
-                return false;
-            }
-            if (this.filterCare !== null && filterKindOf(task) !== this.filterCare) {
-                return false;
-            }
-            return true;
-        });
+        const filter = { area: this.filterArea, care: this.filterCare };
+        return applyFilter(tasks, filter, this.config?.show_filters ?? false);
     }
 
     private renderSummary(tasks: AgendaTask[]): HTMLTemplateResult {
@@ -517,6 +485,7 @@ export default class FlowerCareAgenda extends LitElement {
         const grouped = this.groupBy() === 'area'
             ? groupByArea(tasks, horizon, (areaId) => this.areaName(areaId))
             : groupByDue(tasks, horizon);
+        const later = laterTasks(tasks, this.horizon());
 
         return html`
             <ha-card>
@@ -533,10 +502,12 @@ export default class FlowerCareAgenda extends LitElement {
                         <ha-icon .icon="${'mdi:leaf'}"></ha-icon>
                         <div>${localizeWith(this._hass, 'agenda_empty', { n: this.horizon() })}</div>
                     </div>` : nothing}
-                ${grouped.later.length > 0 ? html`
+                ${later.length > 0 ? html`
                     <div class="agenda-later">
-                        ${localizeWith(this._hass, 'agenda_later', { n: grouped.later.length })} ·
-                        <button @click="${() => { this.showLater = true; }}">${localize(this._hass, 'agenda_show')}</button>
+                        ${localizeWith(this._hass, 'agenda_later', { n: later.length })} ·
+                        <button @click="${() => { this.showLater = !this.showLater; }}">
+                            ${localize(this._hass, this.showLater ? 'agenda_hide' : 'agenda_show')}
+                        </button>
                     </div>` : nothing}
             </ha-card>
             ${this.dialog.render(this._hass)}

@@ -1,4 +1,4 @@
-import { CareRow, CareType, Clock, daysUntilCare, isTaskKey } from './model';
+import { CARE_TYPES, CareRow, CareType, Clock, daysUntilCare, isTaskKey, rowKeysFromShowCare } from './model';
 
 export interface RegistryEntity {
   area_id?: string | null;
@@ -45,15 +45,6 @@ export interface GroupedAgenda {
   later: AgendaTask[];
 }
 
-const CARE_ORDER: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
-
-const CARE_TYPE_OF_SHOW_CARE = new Map<string, CareType>([
-  ['care_watering', 'water'],
-  ['care_fertilization', 'fertilize'],
-  ['care_repotting', 'repot'],
-  ['care_pruning', 'prune'],
-]);
-
 /** The plant's own area, else its device's area. */
 export function plantArea(entityId: string, registry: Registry): string | null {
   const entity = registry.entities[entityId];
@@ -94,23 +85,9 @@ export function plantsInScope(entityIds: string[], registry: Registry, scope: Ag
   return entityIds.filter((entityId) => entityId.startsWith('plant.') && inScope(entityId, registry, scope));
 }
 
+/** Light and Soil are advice, not tasks, so the agenda's `show_care` only takes the care types. */
 export function agendaCareTypes(showCare: unknown): Set<CareType> {
-  const valid = [...CARE_TYPE_OF_SHOW_CARE.keys()].join(', ');
-  if (showCare === undefined || showCare === null || (Array.isArray(showCare) && showCare.length === 0)) {
-    return new Set(CARE_ORDER);
-  }
-  if (!Array.isArray(showCare)) {
-    throw new Error(`show_care must be a list of: ${valid}`);
-  }
-  const types = new Set<CareType>();
-  for (const value of showCare) {
-    const careType = CARE_TYPE_OF_SHOW_CARE.get(value);
-    if (careType === undefined) {
-      throw new Error(`Unknown show_care value "${value}". Valid values: ${valid}`);
-    }
-    types.add(careType);
-  }
-  return types;
+  return rowKeysFromShowCare(showCare, CARE_TYPES) as Set<CareType>;
 }
 
 export interface AgendaConfigInput {
@@ -138,9 +115,9 @@ export interface PlantRows {
 
 function careIndex(row: CareRow): number {
   if (isTaskKey(row.key)) {
-    return CARE_ORDER.length;
+    return CARE_TYPES.length;
   }
-  return CARE_ORDER.indexOf(row.key as CareType);
+  return CARE_TYPES.indexOf(row.key as CareType);
 }
 
 /** A custom task shared by several plants is one to-do item: same key, same items. */
@@ -237,10 +214,15 @@ export function dueGroup(days: number): DueGroupKey {
   return 'week';
 }
 
+/** The tasks beyond the horizon: folded into "N more later". */
+export function laterTasks(tasks: AgendaTask[], horizon: number): AgendaTask[] {
+  return tasks.filter((task) => task.days > horizon);
+}
+
 function splitHorizon(tasks: AgendaTask[], horizon: number): { near: AgendaTask[]; later: AgendaTask[] } {
   return {
     near: tasks.filter((task) => task.days <= horizon),
-    later: tasks.filter((task) => task.days > horizon),
+    later: laterTasks(tasks, horizon),
   };
 }
 
@@ -287,4 +269,48 @@ export interface AgendaSummary {
 export function agendaSummary(tasks: AgendaTask[], horizon: number): AgendaSummary {
   const counted = tasks.filter((task) => task.days <= horizon && task.row.status.kind !== 'prediction');
   return { todo: counted.length, overdue: counted.filter((task) => task.days < 0).length };
+}
+
+/** The care-type chips, plus one for all custom tasks. */
+export type FilterKind = CareType | 'task';
+export const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
+
+export function filterKindOf(task: AgendaTask): FilterKind {
+  return isTaskKey(task.row.key) ? 'task' : task.row.key as CareType;
+}
+
+export interface FilterChips {
+  areas: string[];   // area ids, '' for no area; empty when there is only one area
+  kinds: FilterKind[];
+}
+
+/** The chips the tasks offer: areas only when there is more than one, care kinds that are present. */
+export function filterChips(tasks: AgendaTask[]): FilterChips {
+  const areas = [...new Set(tasks.map((task) => task.area ?? ''))];
+  const kinds = FILTER_KINDS.filter((kind) => tasks.some((task) => filterKindOf(task) === kind));
+  return { areas: areas.length > 1 ? areas : [], kinds };
+}
+
+export interface AgendaFilter {
+  area: string | null;
+  care: FilterKind | null;
+}
+
+/** Applies the chosen chips; a choice whose chip is gone, or any choice while chips are off, is ignored. */
+export function applyFilter(tasks: AgendaTask[], filter: AgendaFilter, enabled: boolean): AgendaTask[] {
+  if (!enabled) {
+    return tasks;
+  }
+  const chips = filterChips(tasks);
+  const area = filter.area !== null && chips.areas.includes(filter.area) ? filter.area : null;
+  const care = filter.care !== null && chips.kinds.includes(filter.care) ? filter.care : null;
+  return tasks.filter((task) => {
+    if (area !== null && (task.area ?? '') !== area) {
+      return false;
+    }
+    if (care !== null && filterKindOf(task) !== care) {
+      return false;
+    }
+    return true;
+  });
 }

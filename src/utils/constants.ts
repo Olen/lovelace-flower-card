@@ -1,5 +1,5 @@
 import { localize } from '../localize/localize';
-import { RowKey } from '../care/model';
+import { RowKey, SHOW_CARE_ROWS } from '../care/model';
 
 // A selectable option (label/value pair) for the card's config-form selectors.
 export interface DropdownOption {
@@ -48,14 +48,8 @@ export const getCareFields = (language = 'en'): DropdownOption[] => [
 export const careFields: DropdownOption[] = getCareFields('en');
 
 // The flower care card's show_care values, in row order
-export const getCareAreaFields = (language = 'en'): DropdownOption[] => [
-  { label: localize({ language }, 'care_watering'), value: 'care_watering' },
-  { label: localize({ language }, 'care_fertilization'), value: 'care_fertilization' },
-  { label: localize({ language }, 'care_repotting'), value: 'care_repotting' },
-  { label: localize({ language }, 'care_pruning'), value: 'care_pruning' },
-  { label: localize({ language }, 'care_sunlight'), value: 'care_sunlight' },
-  { label: localize({ language }, 'care_soil'), value: 'care_soil' }
-];
+export const getCareAreaFields = (language = 'en'): DropdownOption[] =>
+  SHOW_CARE_ROWS.map((entry) => ({ label: localize({ language }, entry.value), value: entry.value }));
 
 export const careIcons: Record<string, string> = {
   care_watering: 'mdi:watering-can-outline',

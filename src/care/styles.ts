@@ -24,6 +24,25 @@ export const careButtonStyle = css`
   gap: 8px;
   margin-top: 16px;
 }
+.care-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.care-icon-button {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: var(--secondary-text-color);
+}
+.care-snooze-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
 `;
 
 export const nextCareStyle = css`
@@ -87,8 +106,15 @@ export const careStyle = css`
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
   min-height: 36px;
+}
+.care-row-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
 }
 .care-row-head ha-icon {
   color: var(--secondary-text-color);
@@ -134,12 +160,6 @@ export const careStyle = css`
 .care-row.alert.warning .care-row-status {
   color: var(--warning-color, #ffa600);
 }
-.care-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
 .care-row-sub {
   color: var(--secondary-text-color);
   font-size: 0.9em;
@@ -164,19 +184,6 @@ export const careStyle = css`
 }
 .care-progress > div.overdue {
   background-color: var(--error-color, #db4437);
-}
-.care-icon-button {
-  background: none;
-  border: none;
-  padding: 4px;
-  cursor: pointer;
-  color: var(--secondary-text-color);
-}
-.care-snooze-menu {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
 }
 .care-hint {
   grid-column: 1 / -1;
