@@ -22,7 +22,6 @@ export const careButtonStyle = css`
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 16px;
 }
 .care-row-actions {
   display: flex;

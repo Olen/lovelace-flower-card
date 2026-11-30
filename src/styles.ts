@@ -279,10 +279,4 @@ export const style = css`
   max-height: 80vh;
   object-fit: contain;
 }
-.image-dialog-caption {
-  margin-top: 8px;
-  text-align: center;
-  color: var(--primary-text-color);
-  font-weight: 500;
-}
 `;

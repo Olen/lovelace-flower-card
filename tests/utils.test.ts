@@ -118,4 +118,9 @@ describe('formatStateNumber', () => {
   it("uses the user's number format", () => {
     expect(formatStateNumber(withState('1234.5'), decimalComma, undefined)).toBe('1.234,5');
   });
+
+  it('keeps the sign of a negative value in Norwegian', () => {
+    const norwegian = { language: 'nb', number_format: 'language' } as never;
+    expect(formatStateNumber(withState('-3.5'), norwegian, 1)).toBe('−3,5');
+  });
 });
