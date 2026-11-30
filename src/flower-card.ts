@@ -4,6 +4,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, nextCareStyle } from './care/styles';
 import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { doneAppearance } from './care/row-actions';
 import { alertClasses, CareRow, Clock, nextCareRows } from './care/model';
 import { DisplayType, EntitySuggestion, ExtraBadge, FlowerCardConfig, HomeAssistantEntity, PlantInfo } from './types/flower-card-types';
 import * as packageJson from '../package.json';
@@ -328,9 +329,9 @@ export default class FlowerCard extends LitElement {
                 <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                 <span>${careRowTitle(this._hass, row)}: ${careTasks.statusText(row, clock)}</span>
                 ${row.done === null ? nothing : html`
-                    <button class="care-button ${row.done.emphasis}" @click="${() => careTasks.pressDone(row)}">
+                    <ha-button size="s" appearance="${doneAppearance(row.done)}" @click="${() => careTasks.pressDone(row)}">
                         ${localize(this._hass, 'care_done')}
-                    </button>`}
+                    </ha-button>`}
             </div>`;
     }
 

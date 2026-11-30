@@ -412,9 +412,9 @@ export default class FlowerCareAgenda extends LitElement {
             return nothing;
         }
         return html`
-            <button class="care-button outlined small" @click="${() => this.waterAll(bulk)}">
+            <ha-button size="s" appearance="outlined" @click="${() => this.waterAll(bulk)}">
                 ${localizeWith(this._hass, 'agenda_water_all', { n: bulk.length })}
-            </button>`;
+            </ha-button>`;
     }
 
     private groupLabel(group: AgendaGroup): string {

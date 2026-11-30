@@ -179,10 +179,6 @@ ha-card {
   border-radius: 8px;
   padding: 0 5px;
 }
-.care-button.small {
-  font-size: 0.8em;
-  padding: 2px 10px;
-}
 .agenda-item .care-snooze-menu {
   padding: 0 8px 4px;
 }

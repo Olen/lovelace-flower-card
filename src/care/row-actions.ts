@@ -1,5 +1,5 @@
 import { HTMLTemplateResult, html, nothing } from 'lit';
-import { CareRow } from './model';
+import { CareRow, DoneAction } from './model';
 import { HassLanguageContext, localize } from '../localize/localize';
 
 export const SNOOZE_CHOICES: { days: number; label: string }[] = [
@@ -19,6 +19,14 @@ function stopped(handler: () => void): (event: Event) => void {
         event.stopPropagation();
         handler();
     };
+}
+
+/** ha-button's look for a row's Done: filled when the task is due, outlined before. */
+export function doneAppearance(done: DoneAction): 'accent' | 'outlined' {
+    if (done.emphasis === 'solid') {
+        return 'accent';
+    }
+    return 'outlined';
 }
 
 /** Makes a clickable element answer Enter and Space the way a button does. */
@@ -46,9 +54,9 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
                     <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
                 </button>`}
             ${row.done === null ? nothing : html`
-                <button class="care-button ${row.done.emphasis}" @click="${stopped(handlers.pressDone)}">
+                <ha-button size="s" appearance="${doneAppearance(row.done)}" @click="${stopped(handlers.pressDone)}">
                     ${localize(hass, 'care_done')}
-                </button>`}
+                </ha-button>`}
         </span>`;
 }
 
@@ -61,8 +69,8 @@ export function renderSnoozeMenu(hass: HassLanguageContext, row: CareRow, open: 
     return html`
         <div class="care-snooze-menu">
             ${SNOOZE_CHOICES.map((choice) => html`
-                <button class="care-button outlined" @click="${stopped(() => snooze(choice.days))}">
+                <ha-button size="s" appearance="outlined" @click="${stopped(() => snooze(choice.days))}">
                     +${localize(hass, choice.label)}
-                </button>`)}
+                </ha-button>`)}
         </div>`;
 }
