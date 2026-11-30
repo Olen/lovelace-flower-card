@@ -95,10 +95,10 @@ export const style = css`
   white-space: nowrap;
 }
 #name ha-icon {
-    color: rgb(240, 163, 163);
+    color: var(--error-color, #db4437);
 }
 .header > #species {
-  color: #8c96a5;
+  color: var(--secondary-text-color);
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -106,7 +106,7 @@ export const style = css`
 }
 .header-compact > #species {
   line-height: 85%;
-  color: #8c96a5;
+  color: var(--secondary-text-color);
   font-size: 0.8em;
   margin-top: 0px;
   margin-right: 4px;
@@ -164,10 +164,10 @@ export const style = css`
   height: 100%;
 }
 .meter > .good {
-  background-color: rgba(43,194,83,1);
+  background-color: var(--success-color, #43a047);
 }
 .meter > .bad {
-  background-color: rgba(240,163,163);
+  background-color: var(--error-color, #db4437);
 }
 .meter > .unavailable {
   background-color: rgba(158,158,158,1);
