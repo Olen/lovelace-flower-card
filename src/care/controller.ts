@@ -424,14 +424,12 @@ export class ConfirmDoneDialog {
             return html``;
         }
         const heading = localize(hass, 'care_confirm_done');
-        // ha-dialog takes its title from header-title; older HA read heading
         return html`
             <ha-dialog
                 open
                 type="alert"
                 width="small"
                 header-title="${heading}"
-                heading="${heading}"
                 @closed="${() => this.close()}"
             >
                 <div>${this.text}</div>
