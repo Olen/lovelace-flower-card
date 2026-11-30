@@ -209,13 +209,4 @@ ha-card {
 .agenda-completed-item ha-icon {
   color: var(--secondary-text-color);
 }
-.agenda-later button,
-.agenda-completed button {
-  font: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--primary-color);
-  cursor: pointer;
-}
 `;

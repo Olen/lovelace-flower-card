@@ -543,9 +543,9 @@ export default class FlowerCareAgenda extends LitElement {
                 <div>
                     <ha-icon .icon="${'mdi:check'}"></ha-icon>
                     ${localizeWith(this._hass, 'agenda_completed_today', { n: entries.length })} ·
-                    <button @click="${() => { this.showCompleted = !this.showCompleted; }}">
+                    <ha-button size="s" appearance="plain" @click="${() => { this.showCompleted = !this.showCompleted; }}">
                         ${localize(this._hass, this.showCompleted ? 'agenda_hide' : 'agenda_show')}
-                    </button>
+                    </ha-button>
                 </div>
                 ${this.showCompleted ? entries.map((entry) => html`
                     <div class="agenda-completed-item">
@@ -595,9 +595,9 @@ export default class FlowerCareAgenda extends LitElement {
                 ${later.length > 0 ? html`
                     <div class="agenda-later">
                         ${localizeWith(this._hass, 'agenda_later', { n: later.length })} ·
-                        <button @click="${() => { this.showLater = !this.showLater; }}">
+                        <ha-button size="s" appearance="plain" @click="${() => { this.showLater = !this.showLater; }}">
                             ${localize(this._hass, this.showLater ? 'agenda_hide' : 'agenda_show')}
-                        </button>
+                        </ha-button>
                     </div>` : nothing}
                 ${this.renderCompleted(completed)}
             </ha-card>
