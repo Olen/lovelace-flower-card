@@ -21,7 +21,7 @@ import {
 } from './care/model';
 import { CARE_DISPLAY_TYPES, EntitySuggestion, ExtraBadge, FlowerCareCardConfig, HomeAssistantEntity } from './types/flower-card-types';
 import { computeCareDialogState, renderBattery, renderCareDialog, renderExtraBadges } from './utils/attributes';
-import { CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
+import { CARE_CARD_DOCUMENTATION_URL, CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
 import { getHassLanguage, localize, localizeWith } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
 import { entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
@@ -42,9 +42,9 @@ export const getCareCardEntitySuggestion = (hass: HomeAssistant, entityId: strin
         return null;
     }
     return [
-        { label: 'Full', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'full' } },
-        { label: 'Folded', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'folded' } },
-        { label: 'Compact', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'compact' } },
+        { label: localize(hass, 'settings_full'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'full' } },
+        { label: localize(hass, 'settings_folded'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'folded' } },
+        { label: localize(hass, 'settings_compact'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'compact' } },
     ];
 };
 
@@ -57,6 +57,7 @@ if (!alreadyListed) {
         name: localize({ language: getConfigFormLanguage() }, 'care_card_name'),
         preview: true,
         description: 'Care tasks for a plant from https://github.com/Olen/homeassistant-plant',
+        documentationURL: CARE_CARD_DOCUMENTATION_URL,
         getEntitySuggestion: getCareCardEntitySuggestion,
     });
 }
