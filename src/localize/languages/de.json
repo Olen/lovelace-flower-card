@@ -46,6 +46,7 @@
   "care_status_due": "fällig in {n} Tagen ({date})",
   "care_status_due_tomorrow": "morgen fällig ({date})",
   "care_status_due_today": "heute fällig",
+  "care_status_snoozed": "zurückgestellt bis {date}",
   "care_status_overdue": "{n} T überfällig",
   "care_last": "Zuletzt {date}",
   "care_not_recorded": "Noch nicht erfasst",

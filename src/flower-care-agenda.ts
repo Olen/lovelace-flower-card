@@ -14,7 +14,7 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, isTaskKey } from './care/model';
+import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, isTaskKey } from './care/model';
 import {
     agendaCareTypes,
     agendaSummary,
@@ -379,7 +379,7 @@ export default class FlowerCareAgenda extends LitElement {
         const key = `${task.plant}:${task.row.key}`;
         return html`
             <div class="agenda-item">
-                <div class="agenda-row ${task.row.alert ? 'alert' : ''}">
+                <div class="agenda-row ${alertClasses(task.row)}">
                     ${this.renderThumb(task)}
                     <div class="agenda-text" @click="${() => moreInfo(this, task.plant)}">
                         <div class="agenda-what">

@@ -144,7 +144,7 @@ A row is red when either:
 
 A problem without an open item (no list, or the plant has not opened one yet) shows "due today", on the care card, the agenda and the flower card's next-care line alike.
 
-An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. The sub-line still shows the reading. The agenda and the next-care line follow the same rule.
+An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. With a problem for the row it is **yellow** instead (`--warning-color`, the same band as red) and says "snoozed until <date>": the problem is known and put off. Nothing is stored; the card infers it from the problem and the future due date. Without a problem the row looks as before. The sub-line still shows the reading. The agenda (band, and its summary counts a snoozed problem as to do, not overdue) and the next-care line follow the same rule.
 
 ### Display types
 

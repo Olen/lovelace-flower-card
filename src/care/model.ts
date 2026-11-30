@@ -26,8 +26,13 @@ export type RowStatus =
   | { kind: 'none' }
   | { kind: 'prediction'; at: string }
   | { kind: 'due'; days: number; date: string }
+  // The plant reports a problem, but the open item is due later: someone moved it on purpose
+  | { kind: 'snoozed'; days: number; date: string }
   | { kind: 'due_today' }
   | { kind: 'overdue'; days: number };
+
+/** Red for something to do now, yellow for a problem that has been snoozed. */
+export type AlertLevel = 'error' | 'warning' | null;
 
 export interface DoneAction {
   uids: string[];
@@ -44,7 +49,7 @@ export interface TaskInfo {
 
 export interface CareRow {
   key: AnyRowKey;
-  alert: boolean;
+  alert: AlertLevel;
   status: RowStatus;
   lastDone: string | null;
   intervalDays: number | null;
@@ -259,7 +264,7 @@ export function doneConfirmation(row: CareRow): DoneConfirmation | null {
   if (row.done.emphasis === 'solid') {
     return null;
   }
-  if (row.status.kind !== 'due') {
+  if (row.status.kind !== 'due' && row.status.kind !== 'snoozed') {
     throw new Error(`An outlined Done on the ${row.key} row needs a due date`);
   }
   return { key: 'care_confirm_early', date: row.status.date };
@@ -290,6 +295,8 @@ export function statusLabel(status: RowStatus, now: Date): StatusLabel | null {
         return { key: 'care_status_due_tomorrow', date: status.date };
       }
       return { key: 'care_status_due', n: status.days, date: status.date };
+    case 'snoozed':
+      return { key: 'care_status_snoozed', date: status.date };
     case 'due_today':
       return { key: 'care_status_due_today' };
     case 'overdue':
@@ -385,6 +392,21 @@ function statusOfDue(due: string, now: Date): RowStatus {
   }
   const date = DATE_ONLY.test(due) ? due : formatCalendarDay(calendarDay(parseCalendarDate(due)));
   return { kind: 'due', days, date };
+}
+
+function alertLevelOf(status: RowStatus): AlertLevel {
+  if (status.kind === 'overdue' || status.kind === 'due_today') {
+    return 'error';
+  }
+  if (status.kind === 'snoozed') {
+    return 'warning';
+  }
+  return null;
+}
+
+/** The CSS classes for a row's band: `alert error` or `alert warning`. */
+export function alertClasses(row: CareRow): string {
+  return row.alert === null ? '' : `alert ${row.alert}`;
 }
 
 function withinSnoozeWindow(due: string, now: Date): boolean {
@@ -483,6 +505,9 @@ function buildCareTypeRow(
   let status: RowStatus = { kind: 'none' };
   if (due !== null) {
     status = statusOfDue(due, now);
+    if (status.kind === 'due' && problems.has(key)) {
+      status = { kind: 'snoozed', days: status.days, date: status.date };
+    }
   } else if (problems.has(key)) {
     status = { kind: 'due_today' };
   } else if (key === 'water' && input.nextWatering !== null) {
@@ -506,12 +531,9 @@ function buildCareTypeRow(
     snooze = { uids, due };
   }
 
-  // An open item's due date is the plan (a snooze moves it); a problem alone only reddens a row without one
-  const alert = due === null ? problems.has(key) : overdueOrToday;
-
   const row: CareRow = {
     key,
-    alert,
+    alert: alertLevelOf(status),
     status,
     lastDone,
     intervalDays: care !== null && mode === 'interval' ? care.intervals[key] : null,
@@ -527,7 +549,7 @@ function buildCareTypeRow(
 function buildTextRow(key: 'light' | 'soil', input: CareRowInput, problems: Set<RowKey>): CareRow {
   return {
     key,
-    alert: key === 'light' && problems.has('light'),
+    alert: key === 'light' && problems.has('light') ? 'error' : null,
     status: { kind: 'none' },
     lastDone: null,
     intervalDays: null,
@@ -559,7 +581,7 @@ export function buildCareRows(input: CareRowInput, now: Date): CareRow[] {
   }
 
   const light = buildTextRow('light', input, problems);
-  if (light.texts.length > 0 || light.alert) {
+  if (light.texts.length > 0 || light.alert !== null) {
     rows.push(light);
   }
   const soil = buildTextRow('soil', input, problems);
@@ -581,9 +603,10 @@ export function daysUntilCare(row: CareRow, now: Date): number | null {
     case 'due_today':
       return 0;
     case 'due':
+    case 'snoozed':
       return row.status.days;
     case 'prediction':
-      return row.alert ? 0 : predictionDays(row.status.at, now);
+      return predictionDays(row.status.at, now);
     case 'none':
       return null;
   }
@@ -696,7 +719,7 @@ export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
     const uids = group.open.map((item) => item.uid);
     rows.push({
       key: `${TASK_PREFIX}${group.slug}`,
-      alert: overdueOrToday,
+      alert: alertLevelOf(status),
       status,
       lastDone: newestCompleted(group.completed),
       intervalDays: null,

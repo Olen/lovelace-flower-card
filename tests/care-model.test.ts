@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  AlertLevel,
   buildCareRows,
   buildTaskRows,
   taskMarkerOf,
@@ -122,7 +123,7 @@ describe('buildCareRows water', () => {
     const base = { care: careInfo({ water: 'interval' }, null), items: [item('water', { due: '2026-11-23' })] };
     const predicted = row(buildCareRows(input({ ...base, nextWatering: '2026-11-25T10:00:00+01:00' }), now), 'water');
     expect(predicted.done).toBeNull();
-    expect(predicted.alert).toBe(false);
+    expect(predicted.alert).toBeNull();
     expect(predicted.status).toEqual({ kind: 'prediction', at: '2026-11-25T10:00:00+01:00' });
     const plain = row(buildCareRows(input(base), now), 'water');
     expect(plain.status).toEqual({ kind: 'none' });
@@ -135,7 +136,7 @@ describe('buildCareRows water', () => {
       'water',
     );
     expect(water.status).toEqual({ kind: 'prediction', at: '2026-11-25T10:00:00+01:00' });
-    expect(water.alert).toBe(false);
+    expect(water.alert).toBeNull();
     expect(water.done).toBeNull();
   });
 
@@ -151,7 +152,7 @@ describe('buildCareRows water', () => {
       ),
       'water',
     );
-    expect(water.alert).toBe(true);
+    expect(water.alert).toBe('error');
     expect(water.status).toEqual({ kind: 'due_today' });
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'outlined', sensor: true });
   });
@@ -168,12 +169,12 @@ describe('buildCareRows water', () => {
       ),
       'water',
     );
-    expect(water.alert).toBe(true);
+    expect(water.alert).toBe('error');
     expect(water.status).toEqual({ kind: 'due_today' });
     expect(water.done).toBeNull();
   });
 
-  it('W3 snoozed: a moisture problem with an item due later is neither red nor due today', () => {
+  it('W3 snoozed: a moisture problem with an item due later is a yellow snoozed row', () => {
     const water = row(
       buildCareRows(
         input({
@@ -185,8 +186,9 @@ describe('buildCareRows water', () => {
       ),
       'water',
     );
-    expect(water.alert).toBe(false);
-    expect(water.status).toEqual({ kind: 'due', days: 3, date: '2026-11-26' });
+    expect(water.alert).toBe('warning');
+    expect(water.status).toEqual({ kind: 'snoozed', days: 3, date: '2026-11-26' });
+    expect(statusLabel(water.status, now)).toEqual({ key: 'care_status_snoozed', date: '2026-11-26' });
     expect(water.snooze).toBeNull();
   });
 
@@ -201,7 +203,7 @@ describe('buildCareRows water', () => {
   it('an open item without a due date is due now', () => {
     const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items: [item('water')] }), now), 'water');
     expect(water.status).toEqual({ kind: 'due_today' });
-    expect(water.alert).toBe(true);
+    expect(water.alert).toBe('error');
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid', sensor: false });
     expect(water.snooze).toEqual({ uids: ['uid-water'], due: '2026-11-23' });
   });
@@ -227,7 +229,7 @@ describe('buildCareRows fertilize', () => {
     );
     expect(fertilize.status).toEqual({ kind: 'due', days: 9, date: '2026-12-02' });
     expect(fertilize.done?.emphasis).toBe('outlined');
-    expect(fertilize.alert).toBe(false);
+    expect(fertilize.alert).toBeNull();
   });
 
   it('F3 overdue is an alert with a solid Done', () => {
@@ -236,7 +238,7 @@ describe('buildCareRows fertilize', () => {
       'fertilize',
     );
     expect(fertilize.status).toEqual({ kind: 'overdue', days: 3 });
-    expect(fertilize.alert).toBe(true);
+    expect(fertilize.alert).toBe('error');
     expect(fertilize.done?.emphasis).toBe('solid');
   });
 
@@ -259,7 +261,7 @@ describe('buildCareRows fertilize', () => {
       ),
       'fertilize',
     );
-    expect(fertilize.alert).toBe(true);
+    expect(fertilize.alert).toBe('error');
     expect(fertilize.done).toEqual({ uids: ['uid-fertilize'], emphasis: 'outlined', sensor: true });
   });
 
@@ -274,7 +276,7 @@ describe('buildCareRows fertilize', () => {
   it('F6 sensor mode without item has no status and no alert', () => {
     const fertilize = row(buildCareRows(input({ care: careInfo({ fertilize: 'sensor' }) }), now), 'fertilize');
     expect(fertilize.status).toEqual({ kind: 'none' });
-    expect(fertilize.alert).toBe(false);
+    expect(fertilize.alert).toBeNull();
   });
 
   it('a conductivity problem without an open item is due today, with or without a list', () => {
@@ -284,7 +286,7 @@ describe('buildCareRows fertilize', () => {
         'fertilize',
       );
       expect(fertilize.status).toEqual({ kind: 'due_today' });
-      expect(fertilize.alert).toBe(true);
+      expect(fertilize.alert).toBe('error');
       expect(fertilize.done).toBeNull();
     }
   });
@@ -303,7 +305,7 @@ describe('buildCareRows fertilize', () => {
 describe('buildCareRows light, soil and prune', () => {
   it('shows light with its text and alerts on a dli problem', () => {
     const light = row(buildCareRows(input({ attributes: { care_sunlight: 'Bright', ...problems('dli') } }), now), 'light');
-    expect(light.alert).toBe(true);
+    expect(light.alert).toBe('error');
     expect(light.texts).toEqual(['Bright']);
     expect(light.status).toEqual({ kind: 'none' });
     expect(light.done).toBeNull();
@@ -318,7 +320,7 @@ describe('buildCareRows light, soil and prune', () => {
     const everything = problems('moisture', 'conductivity', 'illuminance', 'dli');
     const soil = row(buildCareRows(input({ attributes: { care_soil: 'Loose', ...everything } }), now), 'soil');
     expect(soil.texts).toEqual(['Loose']);
-    expect(soil.alert).toBe(false);
+    expect(soil.alert).toBeNull();
   });
 
   it('hides soil without text', () => {
@@ -581,7 +583,7 @@ describe('doneConfirmation', () => {
   function rowWith(overrides: Partial<CareRow>): CareRow {
     return {
       key: 'fertilize',
-      alert: false,
+      alert: null,
       status: { kind: 'none' },
       lastDone: null,
       intervalDays: 14,
@@ -763,7 +765,7 @@ describe('careHeaderDisplayType', () => {
 });
 
 describe('nextCareRows', () => {
-  function careRow(key: RowKey, status: CareRow['status'], alert = false): CareRow {
+  function careRow(key: RowKey, status: CareRow['status'], alert: AlertLevel = null): CareRow {
     return {
       key,
       alert,
@@ -822,7 +824,7 @@ describe('nextCareRows', () => {
   it('leaves out rows with nothing to do, and the Light and Soil rows', () => {
     const rows = [
       careRow('water', { kind: 'none' }),
-      careRow('light', { kind: 'none' }, true),
+      careRow('light', { kind: 'none' }, 'error'),
       careRow('soil', { kind: 'none' }),
     ];
     expect(nextCareRows(rows, now)).toEqual([]);
@@ -858,7 +860,7 @@ describe('buildTaskRows', () => {
     }), now);
     expect(rows).toEqual([{
       key: 'task:fill_reservoir',
-      alert: true,
+      alert: 'error',
       status: { kind: 'due_today' },
       lastDone: null,
       intervalDays: null,
@@ -873,7 +875,7 @@ describe('buildTaskRows', () => {
 
   it('asks before Done and offers no snooze when the task is far off', () => {
     const [far] = buildTaskRows(input({ items: [item('task:wipe', { due: '2026-12-10' })] }), now);
-    expect(far.alert).toBe(false);
+    expect(far.alert).toBeNull();
     expect(far.done?.emphasis).toBe('outlined');
     expect(far.snooze).toBeNull();
   });

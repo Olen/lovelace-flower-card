@@ -46,6 +46,7 @@
   "care_status_due": "due in {n} days ({date})",
   "care_status_due_tomorrow": "due tomorrow ({date})",
   "care_status_due_today": "due today",
+  "care_status_snoozed": "snoozed until {date}",
   "care_status_overdue": "overdue {n} d",
   "care_last": "Last {date}",
   "care_not_recorded": "Not recorded yet",
