@@ -224,7 +224,8 @@ export default class FlowerCareCard extends LitElement {
     }
 
     getGridOptions() {
-        return { columns: 6, min_columns: 4, rows: 'auto' };
+        // A full section column: narrower, and status + snooze + Done wrap
+        return { columns: 12, min_columns: 6, rows: 'auto' };
     }
 
     private isUnfolded(key: AnyRowKey): boolean {

@@ -271,7 +271,7 @@ A row turns red when its task is due today or overdue, or when the plant has an 
 
 ### Wide cards
 
-The card arranges itself by its own width. When there is room, the rows are shown in two columns, in pairs: Water next to Fertilize, Repot next to Prune, and Light next to Soil. This works the same in Sections, Masonry and Panel views; in a Sections view, make the card 12 columns wide to get two columns.
+The card arranges itself by its own width. When there is room, the rows are shown in two columns, in pairs: Water next to Fertilize, Repot next to Prune, and Light next to Soil. This works the same in Sections, Masonry and Panel views. In a Sections view the card takes the full section width (12 columns) by default, which is where the rows become readable; whether that gives two columns depends on the section's width.
 
 ### Without a to-do list
 
