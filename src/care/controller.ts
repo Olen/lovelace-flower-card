@@ -13,7 +13,7 @@ import {
     msUntilMidnight,
     Readings,
     readingsFromPlantInfo,
-    snoozedDue,
+    snoozedDueUpdate,
     statusLabel,
     TodoItem,
 } from './model';
@@ -319,8 +319,10 @@ export class ConfirmDoneDialog {
         if (this.onConfirm === null) {
             return html``;
         }
+        const heading = localize(hass, 'care_confirm_done');
+        // ha-dialog takes its title from header-title; older HA read heading
         return html`
-            <ha-dialog open @closed="${() => this.close()}">
+            <ha-dialog open header-title="${heading}" heading="${heading}" @closed="${() => this.close()}">
                 <div>${this.text}</div>
                 <div class="care-confirm-actions">
                     <button class="care-button outlined" @click="${() => this.close()}">
@@ -372,14 +374,11 @@ export function pressCareDone(hass: CareHass, dialog: ConfirmDoneDialog, list: s
         completeCareRow(hass, list, row, cardName);
         return;
     }
-    let text: string;
-    if (confirmation.date === null) {
-        text = localize(hass, 'care_confirm_early_undated');
-    } else {
-        const date = formatCareDate(confirmation.date, getHassLanguage(hass), careClock(hass).timeZone);
-        text = localizeWith(hass, 'care_confirm_early', { date });
+    const values: Record<string, string> = {};
+    if (confirmation.date !== null) {
+        values.date = formatCareDate(confirmation.date, getHassLanguage(hass), careClock(hass).timeZone);
     }
-    dialog.ask(text, () => completeCareRow(hass, list, row, cardName));
+    dialog.ask(localizeWith(hass, confirmation.key, values), () => completeCareRow(hass, list, row, cardName));
 }
 
 export function completeCareRow(hass: CareHass, list: string, row: CareRow, cardName: string): void {
@@ -397,9 +396,9 @@ export function snoozeCareRow(hass: CareHass, list: string, row: CareRow, days: 
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
     }
-    const dueDate = snoozedDue(snooze.due, days, careClock(hass));
+    const due = snoozedDueUpdate(snooze.due, days, careClock(hass));
     for (const uid of snooze.uids) {
-        hass.callService('todo', 'update_item', { item: uid, due_date: dueDate }, { entity_id: list })
+        hass.callService('todo', 'update_item', { item: uid, ...due }, { entity_id: list })
             .catch((err: unknown) => console.warn(`${cardName}: Failed to snooze ${row.key}:`, err));
     }
 }

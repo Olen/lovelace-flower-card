@@ -418,6 +418,13 @@ describe('snoozeCareRow', () => {
     ]);
   });
 
+  it('keeps the time of a timed item and writes due_datetime', () => {
+    vi.useFakeTimers({ now });
+    const hass = fakeHass();
+    snoozeCareRow(hass, LIST, waterRow({ snooze: { uids: ['a'], due: '2026-11-20T10:00:00+01:00' } }), 3, 'A');
+    expect(hass.callService.mock.calls[0][2]).toEqual({ item: 'a', due_datetime: '2026-11-27T09:00:00.000Z' });
+  });
+
   it('refuses a row without snooze', () => {
     expect(() => snoozeCareRow(fakeHass(), LIST, waterRow({ snooze: null }), 1, 'A')).toThrow('water');
   });
@@ -434,6 +441,12 @@ describe('ConfirmDoneDialog', () => {
     expect(action).toHaveBeenCalledTimes(1);
     expect(host.requestUpdate).toHaveBeenCalledTimes(2);
     expect(() => dialog.confirm()).toThrow();
+  });
+
+  it('renders with a localised heading', () => {
+    const dialog = new ConfirmDoneDialog(fakeHost());
+    dialog.ask('Sure?', vi.fn());
+    expect(dialog.render({ language: 'de' }).values).toContain('Als erledigt markieren');
   });
 
   it('closing a closed dialog does not re-render', () => {
@@ -465,6 +478,13 @@ describe('pressCareDone', () => {
     expect(hass.callService).toHaveBeenCalledWith('todo', 'update_item', { item: 'a', status: 'completed' }, { entity_id: LIST });
   });
 
+  it('asks a sensor row whether to close what the sensor has not seen', () => {
+    const dialog = new ConfirmDoneDialog(fakeHost());
+    const ask = vi.spyOn(dialog, 'ask');
+    const row = waterRow({ status: { kind: 'due_today' }, done: { uids: ['a'], emphasis: 'outlined', sensor: true } });
+    pressCareDone(fakeHass(), dialog, LIST, row, 'A');
+    expect(ask.mock.calls[0][0]).toBe('The sensor has not seen a watering. Mark as done anyway?');
+  });
 });
 
 describe('careStatusText', () => {

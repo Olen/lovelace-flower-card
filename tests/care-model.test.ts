@@ -24,6 +24,7 @@ import {
   rowKeysFromShowCare,
   RowKey,
   snoozedDue,
+  snoozedDueUpdate,
   statusLabel,
   TodoItem,
 } from '../src/care/model';
@@ -508,6 +509,24 @@ describe('snoozedDue', () => {
 
   it('counts from today without a due', () => {
     expect(snoozedDue(null, 7, clock)).toBe('2026-11-30');
+  });
+});
+
+describe('snoozedDueUpdate', () => {
+  it('writes a date for a dated or undated item', () => {
+    expect(snoozedDueUpdate('2026-11-20', 3, clock)).toEqual({ due_date: '2026-11-26' });
+    expect(snoozedDueUpdate(null, 7, clock)).toEqual({ due_date: '2026-11-30' });
+  });
+
+  it('writes a datetime that keeps the time of day in the zone', () => {
+    expect(snoozedDueUpdate('2026-11-20T10:00:00+01:00', 3, clock)).toEqual({ due_datetime: '2026-11-26T09:00:00.000Z' });
+    expect(snoozedDueUpdate('2026-12-02T08:30:00Z', 1, clock)).toEqual({ due_datetime: '2026-12-03T08:30:00.000Z' });
+  });
+
+  it('keeps the wall-clock time across a summer time change', () => {
+    const march = { now: new Date('2026-03-27T12:00:00+01:00'), timeZone: 'Europe/Oslo' };
+    // 10:00 CET on the 27th stays 10:00 on the 30th, which is CEST
+    expect(snoozedDueUpdate('2026-03-27T10:00:00+01:00', 3, march)).toEqual({ due_datetime: '2026-03-30T08:00:00.000Z' });
   });
 });
 

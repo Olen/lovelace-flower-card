@@ -259,6 +259,26 @@ export function snoozedDue(currentDue: string | null, days: number, clock: Clock
   return formatCalendarDay(base + days);
 }
 
+/** The instant the zone's clock shows the wall-clock time. */
+function instantOf(wall: WallClock, timeZone: string): Date {
+  const asUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  const guess = asUtc - zoneOffsetMs(new Date(asUtc), timeZone);
+  return new Date(asUtc - zoneOffsetMs(new Date(guess), timeZone));
+}
+
+export type DueUpdate = { due_date: string } | { due_datetime: string };
+
+/** What `todo.update_item` gets after a snooze: a date for a dated item, a datetime keeping the time for a timed one. */
+export function snoozedDueUpdate(currentDue: string | null, days: number, clock: Clock): DueUpdate {
+  const date = snoozedDue(currentDue, days, clock);
+  if (currentDue === null || DATE_ONLY.test(currentDue)) {
+    return { due_date: date };
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const time = wallClockIn(new Date(currentDue), clock.timeZone);
+  return { due_datetime: instantOf({ ...time, year, month, day }, clock.timeZone).toISOString() };
+}
+
 export function msUntilMidnight(clock: Clock): number {
   return nextMidnight(clock).getTime() - clock.now.getTime();
 }
