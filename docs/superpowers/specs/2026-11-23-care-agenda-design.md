@@ -25,7 +25,7 @@ One row per care task. Only care types (water, fertilize, repot, prune) — Ligh
 A row comes from the care card's model (`buildCareRows`) for each plant, so status, alert, Done and snooze follow exactly the same rules:
 
 - **Schedule task** (interval mode, open to-do item): due date; solid Done when due or overdue, outlined Done (asks first) when not; snooze when due within 2 days or overdue.
-- **Sensor task** (sensor mode): no Done button; closes itself on detection. Marked "sensor".
+- **Sensor task** (sensor mode): closes itself on detection; an outlined Done that asks first ("The sensor has not seen a watering…"). Marked "sensor". Never in "Water all".
 - **Predicted watering** (next-watering sensor, no open water item): "~Thu 26 Nov at this rate", italic, no button. Hidden with `show_predictions: false`.
 - **Active problem without an item** (e.g. plant without a to-do list): shown as due today.
 - A row with nothing to do is left out. A plant without a to-do list appears only through a prediction or an active problem.

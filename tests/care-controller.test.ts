@@ -92,7 +92,7 @@ function waterRow(overrides: Partial<CareRow> = {}): CareRow {
     lastDone: null,
     intervalDays: 7,
     texts: [],
-    done: { uids: ['a', 'b'], emphasis: 'solid' },
+    done: { uids: ['a', 'b'], emphasis: 'solid', sensor: false },
     snooze: { uids: ['a', 'b'], due: '2026-11-23' },
     progress: null,
     reading: null,
@@ -382,7 +382,7 @@ describe('completeCareRow', () => {
   it('warns when the service call fails', async () => {
     const hass = fakeHass();
     hass.callService.mockRejectedValue(new Error('list is read-only'));
-    completeCareRow(hass, LIST, waterRow({ done: { uids: ['a'], emphasis: 'solid' } }), 'A');
+    completeCareRow(hass, LIST, waterRow({ done: { uids: ['a'], emphasis: 'solid', sensor: false } }), 'A');
     await settle();
     expect(warn).toHaveBeenCalledTimes(1);
   });
@@ -456,7 +456,7 @@ describe('pressCareDone', () => {
     const hass = fakeHass();
     const dialog = new ConfirmDoneDialog(fakeHost());
     const ask = vi.spyOn(dialog, 'ask');
-    const row = waterRow({ status: { kind: 'due', days: 9, date: '2026-12-02' }, done: { uids: ['a'], emphasis: 'outlined' } });
+    const row = waterRow({ status: { kind: 'due', days: 9, date: '2026-12-02' }, done: { uids: ['a'], emphasis: 'outlined', sensor: false } });
     pressCareDone(hass, dialog, LIST, row, 'A');
     expect(hass.callService).not.toHaveBeenCalled();
     expect(ask.mock.calls[0][0]).toBe('Not due until 2 Dec. Mark as done now?');
@@ -465,13 +465,6 @@ describe('pressCareDone', () => {
     expect(hass.callService).toHaveBeenCalledWith('todo', 'update_item', { item: 'a', status: 'completed' }, { entity_id: LIST });
   });
 
-  it('asks without a date for an undated task', () => {
-    const dialog = new ConfirmDoneDialog(fakeHost());
-    const ask = vi.spyOn(dialog, 'ask');
-    const row = waterRow({ status: { kind: 'none' }, done: { uids: ['a'], emphasis: 'outlined' } });
-    pressCareDone(fakeHass(), dialog, LIST, row, 'A');
-    expect(ask.mock.calls[0][0]).toBe('Not due yet. Mark as done now?');
-  });
 });
 
 describe('careStatusText', () => {
@@ -533,7 +526,7 @@ describe('CareTasksController', () => {
     hass.subscriptions[0].callback({ items: [item('a', '2026-11-20')] });
     const water = tasks.rows(stateObj, clock).find((row) => row.key === 'water');
     expect(water?.status).toEqual({ kind: 'overdue', days: 3 });
-    expect(water?.done).toEqual({ uids: ['a'], emphasis: 'solid' });
+    expect(water?.done).toEqual({ uids: ['a'], emphasis: 'solid', sensor: false });
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 

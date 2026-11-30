@@ -88,7 +88,7 @@ All care cards on a page share their data: one `todo/item/subscribe` per list (d
 
 Plant already has per-plant checkboxes "Use … as problem trigger". They now also mean "I trust this sensor for care":
 
-- **Trigger checked (and the sensor exists):** sensor mode. The sensor opens and closes the to-do item; the card shows **no Done button**.
+- **Trigger checked (and the sensor exists):** sensor mode. The sensor opens and closes the to-do item; the card shows an **outlined Done that always asks first** ("The sensor has not seen a watering. Mark as done anyway?").
 - **Trigger unchecked, or no sensor:** interval mode, if an interval is set. Plant keeps the next item open; the card shows a Done button.
 - **Both trigger checked and interval set:** the sensor wins; the interval is ignored until the trigger is unchecked. *(Claude's call.)*
 - **Trusting a sensor means accepting what it reports.** Neither plant nor the card works around flaky sensors (Olen). If conductivity rises after a plain watering, sensor mode closes the fertilize item and records `fertilized` — the sensor saw enough nutrients. Users who don't trust the sensor uncheck its trigger and use an interval.
@@ -102,7 +102,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 |---|---|---|---|
 | W1 | No to-do list | Prediction (if moisture sensor), current moisture, last watered (detected waterings — the event entities work without a list), care text, hint to choose a list | no |
 | W2 | List, sensor mode, moisture above min | Prediction as information, last watered | no |
-| W3 | List, sensor mode, moisture went low | Plant opens "Water X" due today ⇒ red, "due today". Plant ticks it off itself when it detects the watering | **no** (sensor closes it) |
+| W3 | List, sensor mode, moisture went low | Plant opens "Water X" due today ⇒ red, "due today". Plant ticks it off itself when it detects the watering | outlined, asks first (the sensor normally closes it) |
 | W4 | List, interval mode (no sensor, or `moisture_trigger` unchecked) | As F2/F3 below, with the new watering interval. A detected watering still ticks the item off and records `watered` — the moisture jump is reliable even when thresholds are not *(Claude's call)* | yes |
 
 **🧪 Fertilize** (same pattern; sensor = conductivity)
@@ -113,7 +113,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 | F2 | List, interval mode, item not due | "due in 9 days (2 Dec)", last done, "every N days" | yes, outlined |
 | F3 | List, interval mode, due or overdue | Red, "overdue 3 d" | yes, solid |
 | F4 | List, no interval, sensor mode not active | Last done only | no |
-| F5 | List, sensor mode, conductivity went low | Plant opens "Fertilize X" ⇒ red; plant closes it when conductivity is back above min, and that records `fertilized` like any completed item | **no** |
+| F5 | List, sensor mode, conductivity went low | Plant opens "Fertilize X" ⇒ red; plant closes it when conductivity is back above min, and that records `fertilized` like any completed item | outlined, asks first |
 | F6 | List, sensor mode, conductivity fine | Information only (current reading) | no |
 
 **🪴 Repot** and **✂️ Prune**: interval mode only (no sensor). Same as F1–F4.
@@ -124,10 +124,12 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 
 ### Done button
 
-- Exists only on a row with an open item for this plant and care type, in interval mode.
-- **Outlined** when the item is not yet due; **solid** when due or overdue.
+- Exists only on a row with an open item for this plant and care type.
+- Interval mode: **outlined** when the item is not yet due; **solid** when due or overdue.
+- Sensor mode: always **outlined**; pressing it asks "The sensor has not seen a watering. Mark as done anyway?" (fertilize: "…a fertilizing…") with **Mark as done** and **Cancel**. Completing the item records the event in plant exactly as a tick in the to-do panel does. The agenda follows the same rule; "Water all" still excludes sensor tasks.
 - Pressing it completes the item: `todo.update_item` with `status: completed`. Nothing else. Plant reacts exactly as if the item were ticked off in the to-do panel: reports the care event and plans the next item (due = completed date + interval).
 - If several open items of the same care type exist, Done completes all of them (matches `care.py` `_async_complete_open`).
+- An open item without a due date is **due now**: red, "due today", solid Done, snooze offered. Plant always dates its items, so this only happens for items added by hand, and those are meant to be done. Custom `task:` items follow the same rule.
 - Pressing an **outlined** (not yet due) Done asks first: "Not due until 2 Dec. Mark as done now?" with **Mark as done** and **Cancel** (Cancel, Escape or clicking outside changes nothing). A solid one completes at once.
 
 ### Row extras (Olen: all four)
@@ -141,6 +143,10 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 A row is red when either:
 - the plant's `problems` contains a problem for that row's sensor (moisture → Water, conductivity → Fertilize, illuminance/DLI → Light), or
 - an open item for that row is due today or overdue.
+
+A problem without an open item (no list, or the plant has not opened one yet) shows "due today", on the care card, the agenda and the flower card's next-care line alike.
+
+An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. The sub-line still shows the reading. The agenda and the next-care line follow the same rule.
 
 ### Display types
 
