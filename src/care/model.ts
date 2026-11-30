@@ -488,9 +488,12 @@ function buildCareTypeRow(
     snooze = { uids, due };
   }
 
+  // A dated open item is the plan (a snooze moves it); a problem alone only reddens a row without one
+  const alert = due === null ? problems.has(key) || overdueOrToday : overdueOrToday;
+
   const row: CareRow = {
     key,
-    alert: problems.has(key) || overdueOrToday,
+    alert,
     status,
     lastDone,
     intervalDays: care !== null && mode === 'interval' ? care.intervals[key] : null,

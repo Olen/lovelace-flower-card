@@ -142,6 +142,8 @@ A row is red when either:
 
 A problem without an open item (no list, or the plant has not opened one yet) shows "due today", on the care card, the agenda and the flower card's next-care line alike.
 
+An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. The sub-line still shows the reading. The agenda and the next-care line follow the same rule.
+
 ### Display types
 
 `display_type: full | compact`, same names and editor control as the flower card.

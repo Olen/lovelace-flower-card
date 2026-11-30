@@ -173,6 +173,23 @@ describe('buildCareRows water', () => {
     expect(water.done).toBeNull();
   });
 
+  it('W3 snoozed: a moisture problem with an item due later is neither red nor due today', () => {
+    const water = row(
+      buildCareRows(
+        input({
+          care: careInfo({ water: 'sensor' }),
+          items: [item('water', { due: '2026-11-26' })],
+          attributes: problems('moisture'),
+        }),
+        now,
+      ),
+      'water',
+    );
+    expect(water.alert).toBe(false);
+    expect(water.status).toEqual({ kind: 'due', days: 3, date: '2026-11-26' });
+    expect(water.snooze).toBeNull();
+  });
+
   it('W4 interval mode offers a solid Done when due today', () => {
     const care = careInfo({ water: 'interval' });
     care.intervals.water = 7;
