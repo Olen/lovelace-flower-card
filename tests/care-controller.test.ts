@@ -87,7 +87,7 @@ function item(uid: string, due?: string): TodoItem {
 function waterRow(overrides: Partial<CareRow> = {}): CareRow {
   return {
     key: 'water',
-    alert: false,
+    alert: null,
     status: { kind: 'due_today' },
     lastDone: null,
     intervalDays: 7,
@@ -220,6 +220,27 @@ describe('TodoSubscriptions', () => {
     expect(a.onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps every card listening when one card retries a failed subscription', async () => {
+    const hass = fakeHass();
+    const a = subscriptions('A');
+    const b = subscriptions('B');
+    a.todo.sync(hass, new Set([LIST]));
+    b.todo.sync(hass, new Set([LIST]));
+    hass.subscriptions[0].reject(new Error('CalDAV not ready'));
+    await settle();
+
+    a.todo.sync(hass, new Set([LIST]));
+    expect(hass.subscriptions).toHaveLength(2);
+    hass.subscriptions[1].resolve();
+    hass.subscriptions[1].callback({ items: [item('x')] });
+    expect(a.onChange).toHaveBeenCalledTimes(1);
+    expect(b.onChange).toHaveBeenCalledTimes(1);
+    expect(b.todo.items(LIST)).toEqual([item('x')]);
+
+    b.todo.sync(hass, new Set([LIST]));
+    expect(hass.subscriptions).toHaveLength(2);
+  });
+
   it('does not open a second subscription while the first is still pending', () => {
     const hass = fakeHass();
     const a = subscriptions('A');
@@ -247,12 +268,19 @@ describe('PlantInfoCache', () => {
 
     expect(hass.ws).toHaveBeenCalledTimes(1);
     expect(hass.ws).toHaveBeenCalledWith({ type: 'plant/get_info', entity_id: PLANT });
-    expect(first).toHaveBeenCalledWith(result);
-    expect(second).toHaveBeenCalledWith(result);
+    expect(first).toHaveBeenCalledWith({ result, failed: false });
+    expect(second).toHaveBeenCalledWith({ result, failed: false });
 
     vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
     cache.refresh(hass, PLANT, 'A');
     expect(hass.ws).toHaveBeenCalledTimes(2);
+  });
+
+  it('fetches nothing for a plant no card listens to', () => {
+    const hass = fakeHass();
+    const cache = new PlantInfoCache();
+    cache.refresh(hass, PLANT, 'A');
+    expect(hass.ws).not.toHaveBeenCalled();
   });
 
   it('gives a late listener the cached result at once', async () => {
@@ -265,7 +293,7 @@ describe('PlantInfoCache', () => {
 
     const late = vi.fn();
     cache.listen(PLANT, late);
-    expect(late).toHaveBeenCalledWith(result);
+    expect(late).toHaveBeenCalledWith({ result, failed: false });
   });
 
   it('forgets a plant with its last listener', async () => {
@@ -287,12 +315,13 @@ describe('PlantInfoCache', () => {
     expect(hass.ws).toHaveBeenCalledTimes(2);
   });
 
-  it('warns when the fetch fails and keeps the last result', async () => {
+  it('tells the listeners when a fetch fails and keeps the last result', async () => {
     vi.useFakeTimers();
     const hass = fakeHass();
     hass.ws.mockResolvedValueOnce({ result }).mockRejectedValueOnce(new Error('plant gone'));
     const cache = new PlantInfoCache();
-    cache.listen(PLANT, vi.fn());
+    const listener = vi.fn();
+    cache.listen(PLANT, listener);
     cache.refresh(hass, PLANT, 'A');
     await settle();
     vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
@@ -300,9 +329,21 @@ describe('PlantInfoCache', () => {
     await settle();
 
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith({ result, failed: true });
     const late = vi.fn();
     cache.listen(PLANT, late);
-    expect(late).toHaveBeenCalledWith(result);
+    expect(late).toHaveBeenCalledWith({ result, failed: true });
+  });
+
+  it('tells a listener about a failure before any result', async () => {
+    const hass = fakeHass();
+    hass.ws.mockRejectedValue(new Error('plant gone'));
+    const cache = new PlantInfoCache();
+    const listener = vi.fn();
+    cache.listen(PLANT, listener);
+    cache.refresh(hass, PLANT, 'A');
+    await settle();
+    expect(listener).toHaveBeenCalledWith({ result: undefined, failed: true });
   });
 });
 
@@ -557,6 +598,48 @@ describe('CareTasksController', () => {
     expect(host.requestUpdate).toHaveBeenCalled();
   });
 
+  it('reports an error until a fetch answers, and again when a later one fails', async () => {
+    vi.useFakeTimers();
+    const hass = fakeHass();
+    hass.ws.mockRejectedValueOnce(new Error('starting')).mockResolvedValueOnce({ result: { care } }).mockRejectedValueOnce(new Error('gone'));
+    const host = fakeHost();
+    const tasks = controller(host);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toBeUndefined();
+    expect(tasks.careError).toBe(true);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toEqual(care);
+    expect(tasks.careError).toBe(false);
+
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toEqual(care);
+    expect(tasks.careError).toBe(true);
+  });
+
+  it('gives a card joining after a failed refresh the last good care block and the error', async () => {
+    vi.useFakeTimers();
+    const hass = fakeHass();
+    hass.ws.mockResolvedValueOnce({ result: { care } }).mockRejectedValueOnce(new Error('gone'));
+    const first = controller(fakeHost());
+    first.update(hass, PLANT);
+    await settle();
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    first.update(hass, PLANT);
+    await settle();
+
+    const second = controller(fakeHost());
+    second.update(hass, PLANT);
+    expect(second.care).toEqual(care);
+    expect(second.careError).toBe(true);
+  });
+
   it('shares the fetch and the subscription between two cards of the same plant', async () => {
     const hass = fakeHass();
     hass.ws.mockResolvedValue({ result: { care } });
@@ -615,6 +698,22 @@ describe('CareTasksController', () => {
     await settle();
     expect(hass.subscriptions[0].unsubscribe).toHaveBeenCalledTimes(1);
     expect(tasks.care).toEqual(care);
+  });
+
+  it('closes an open early-Done question when the card moves to another plant', async () => {
+    const hass = fakeHass();
+    hass.ws.mockResolvedValue({ result: { care } });
+    const host = fakeHost();
+    const tasks = controller(host);
+    tasks.update(hass, PLANT);
+    await settle();
+    const row = waterRow({ status: { kind: 'due', days: 9, date: '2026-12-02' }, done: { uids: ['a'], emphasis: 'outlined', sensor: false } });
+    tasks.pressDone(row);
+    expect(tasks.renderConfirmDialog().values).toContain('Not due until 2 Dec. Mark as done now?');
+
+    tasks.update(hass, 'plant.basil');
+    expect(tasks.renderConfirmDialog().values).toEqual([]);
+    expect(hass.callService).not.toHaveBeenCalled();
   });
 
   it('removes itself and its midnight timer from the host on dispose', () => {

@@ -166,6 +166,13 @@ ha-card {
 .agenda-row.alert .agenda-when {
   color: var(--error-color, #db4437);
 }
+.agenda-row.alert.warning {
+  background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.12);
+}
+.agenda-row.alert.warning .agenda-what ha-icon,
+.agenda-row.alert.warning .agenda-when {
+  color: var(--warning-color, #ffa600);
+}
 .agenda-tag {
   font-size: 0.8em;
   border: 1px solid currentColor;

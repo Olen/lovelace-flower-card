@@ -17,7 +17,7 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, isTaskKey, showCareValueOf } from './care/model';
+import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, isTaskKey, showCareValueOf } from './care/model';
 import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
@@ -141,8 +141,12 @@ export default class FlowerCareAgenda extends LitElement {
     }
 
     private watchPlant(plant: string): void {
-        const listener: PlantInfoListener = (result) => {
-            this.careByPlant.set(plant, (result.care as CareInfo | undefined) ?? null);
+        const listener: PlantInfoListener = (update) => {
+            // A failed fetch keeps the plant's last care block; a plant never answered stays out of the agenda
+            if (update.result === undefined) {
+                return;
+            }
+            this.careByPlant.set(plant, (update.result.care as CareInfo | undefined) ?? null);
             this.syncTodo();
             this.requestUpdate();
         };
@@ -388,7 +392,7 @@ export default class FlowerCareAgenda extends LitElement {
         });
         return html`
             <div class="agenda-item">
-                <div class="agenda-row ${task.row.alert ? 'alert' : ''}">
+                <div class="agenda-row ${alertClasses(task.row)}">
                     ${this.renderThumb(task)}
                     <div class="agenda-text" role="button" tabindex="0"
                         @click="${() => moreInfo(this, task.plant)}" @keydown="${onActivateKey(() => moreInfo(this, task.plant))}">

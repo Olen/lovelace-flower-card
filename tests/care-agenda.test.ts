@@ -40,7 +40,7 @@ const ALL = ['plant.monstera', 'plant.basil', 'plant.pilea', 'plant.loose', 'sen
 
 function row(key: RowKey, status: CareRow['status'], extra: Partial<CareRow> = {}): CareRow {
   return {
-    key, alert: false, status, lastDone: null, intervalDays: null, texts: [],
+    key, alert: null, status, lastDone: null, intervalDays: null, texts: [],
     done: null, snooze: null, progress: null, reading: null, ...extra,
   };
 }
@@ -106,7 +106,7 @@ describe('agendaTasks', () => {
       plant: 'plant.monstera', name: 'Monstera', area: 'stue', rows: [
         row('water', { kind: 'prediction', at: '2026-11-26T10:00:00+01:00' }),
         row('fertilize', { kind: 'overdue', days: 2 }),
-        row('light', { kind: 'none' }, { alert: true }),
+        row('light', { kind: 'none' }, { alert: 'error' }),
         row('repot', { kind: 'none' }),
       ],
     },
@@ -186,6 +186,13 @@ describe('bulkWaterTasks and agendaSummary', () => {
       task('f', 0, null, 'water', { done: { uids: ['z'], emphasis: 'outlined', sensor: true } }),
     ];
     expect(bulkWaterTasks(tasks).map((t) => t.name)).toEqual(['a', 'b']);
+  });
+  it('counts a snoozed problem as to do, not overdue', () => {
+    const snoozed: AgendaTask = {
+      plant: 'plant.s', name: 's', names: ['s'], area: null, days: 2,
+      row: row('water', { kind: 'snoozed', days: 2, date: '2026-11-25' }, { alert: 'warning' }),
+    };
+    expect(agendaSummary([snoozed, task('a', -1, null)], 7)).toEqual({ todo: 2, overdue: 1 });
   });
   it('counts tasks in the horizon, not predictions', () => {
     const prediction: AgendaTask = { plant: 'plant.p', name: 'p', names: ['p'], area: null, days: 2, row: row('water', { kind: 'prediction', at: '2026-11-25' }) };

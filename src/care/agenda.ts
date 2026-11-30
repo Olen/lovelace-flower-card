@@ -180,8 +180,7 @@ export function agendaTasks(
       if (!wanted) {
         continue;
       }
-      const isPrediction = row.status.kind === 'prediction' && !row.alert;
-      if (isPrediction && !showPredictions) {
+      if (row.status.kind === 'prediction' && !showPredictions) {
         continue;
       }
       const sharedKey = sharedTaskKey(row);
@@ -268,6 +267,6 @@ export interface AgendaSummary {
 
 /** Counts tasks within the horizon; predictions are not tasks. */
 export function agendaSummary(tasks: AgendaTask[], horizon: number): AgendaSummary {
-  const counted = tasks.filter((task) => task.days <= horizon && !(task.row.status.kind === 'prediction' && !task.row.alert));
+  const counted = tasks.filter((task) => task.days <= horizon && task.row.status.kind !== 'prediction');
   return { todo: counted.length, overdue: counted.filter((task) => task.days < 0).length };
 }

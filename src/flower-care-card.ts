@@ -7,6 +7,7 @@ import { careClock, careRowIcon, careRowTitle, CareTasksController } from './car
 import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     CareInfo,
+    alertClasses,
     CareRow,
     careHeaderDisplayType,
     Clock,
@@ -300,7 +301,7 @@ export default class FlowerCareCard extends LitElement {
             pressDone: () => this.careTasks.pressDone(row),
         });
         return html`
-            <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
+            <div class="care-row care-row-${row.key} ${alertClasses(row)} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head">
                     <div class="care-row-toggle" role="button" tabindex="0" aria-expanded="${expanded}"
                         @click="${() => this.toggleRow(row.key)}" @keydown="${onActivateKey(() => this.toggleRow(row.key))}">
@@ -330,10 +331,17 @@ export default class FlowerCareCard extends LitElement {
         return nothing;
     }
 
+    private renderError(): HTMLTemplateResult | typeof nothing {
+        if (!this.careTasks.careError) {
+            return nothing;
+        }
+        return html`<div class="care-hint">${localize(this._hass, 'care_error')}</div>`;
+    }
+
     private renderBody(stateObj: HomeAssistantEntity): HTMLTemplateResult | typeof nothing {
         const care = this.careTasks.care;
         if (care === undefined) {
-            return nothing;
+            return this.renderError();
         }
         const clock = careClock(this._hass);
         const allRows = this.careTasks.rows(stateObj, clock);
@@ -345,6 +353,7 @@ export default class FlowerCareCard extends LitElement {
                 <div class="care-rows">
                     ${rows.map((row) => this.renderRow(row, clock))}
                     ${this.renderHint(care)}
+                    ${this.renderError()}
                 </div>
             </div>`;
     }

@@ -65,6 +65,9 @@ export const nextCareStyle = css`
 .next-care-item.alert {
   color: var(--error-color, #db4437);
 }
+.next-care-item.alert.warning {
+  color: var(--warning-color, #ffa600);
+}
 .next-care-item .care-button {
   padding: 2px 10px;
 }
@@ -148,6 +151,14 @@ export const careStyle = css`
 .care-row.alert .care-row-title,
 .care-row.alert .care-row-status {
   color: var(--error-color, #db4437);
+}
+.care-row.alert.warning {
+  background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.12);
+}
+.care-row.alert.warning .care-row-head ha-icon,
+.care-row.alert.warning .care-row-title,
+.care-row.alert.warning .care-row-status {
+  color: var(--warning-color, #ffa600);
 }
 .care-row-sub {
   color: var(--secondary-text-color);
