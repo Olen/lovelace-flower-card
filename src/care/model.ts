@@ -421,6 +421,9 @@ export function statusLabel(status: RowStatus, clock: Clock): StatusLabel | null
     case 'due_today':
       return { key: 'care_status_due_today' };
     case 'overdue':
+      if (status.days === 1) {
+        return { key: 'care_status_overdue_one' };
+      }
       return { key: 'care_status_overdue', n: status.days };
   }
 }

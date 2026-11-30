@@ -30,6 +30,7 @@ import {
     GroupBy,
     groupByArea,
     groupByDue,
+    laterTasks,
     plantArea,
     plantsInScope,
     PlantRows,
@@ -491,6 +492,7 @@ export default class FlowerCareAgenda extends LitElement {
         const grouped = this.groupBy() === 'area'
             ? groupByArea(tasks, horizon, (areaId) => this.areaName(areaId))
             : groupByDue(tasks, horizon);
+        const later = laterTasks(tasks, this.horizon());
 
         return html`
             <ha-card>
@@ -507,10 +509,12 @@ export default class FlowerCareAgenda extends LitElement {
                         <ha-icon .icon="${'mdi:leaf'}"></ha-icon>
                         <div>${localizeWith(this._hass, 'agenda_empty', { n: this.horizon() })}</div>
                     </div>` : nothing}
-                ${grouped.later.length > 0 ? html`
+                ${later.length > 0 ? html`
                     <div class="agenda-later">
-                        ${localizeWith(this._hass, 'agenda_later', { n: grouped.later.length })} ·
-                        <button @click="${() => { this.showLater = true; }}">${localize(this._hass, 'agenda_show')}</button>
+                        ${localizeWith(this._hass, 'agenda_later', { n: later.length })} ·
+                        <button @click="${() => { this.showLater = !this.showLater; }}">
+                            ${localize(this._hass, this.showLater ? 'agenda_hide' : 'agenda_show')}
+                        </button>
                     </div>` : nothing}
             </ha-card>
             ${this.dialog.render(this._hass)}

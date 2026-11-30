@@ -719,8 +719,9 @@ describe('statusLabel', () => {
     expect(statusLabel({ kind: 'due_today' }, clock)).toEqual({ key: 'care_status_due_today' });
   });
 
-  it('counts overdue days', () => {
+  it('counts overdue days, with a singular for one', () => {
     expect(statusLabel({ kind: 'overdue', days: 3 }, clock)).toEqual({ key: 'care_status_overdue', n: 3 });
+    expect(statusLabel({ kind: 'overdue', days: 1 }, clock)).toEqual({ key: 'care_status_overdue_one' });
   });
 });
 

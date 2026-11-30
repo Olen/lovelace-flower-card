@@ -61,7 +61,7 @@ Same as the flower card: round image, name, species, problem badge. With `displa
 | 5 | ☀️ Light | `care_sunlight` | no, text only | illuminance / DLI, `illuminance_trigger`, `dli_trigger` (red only) |
 | 6 | 🪨 Soil | `care_soil` | no, text only | none |
 
-Each row: icon, title, a status after the title ("~2 days at this rate", "due in 9 days (2 Dec)", "overdue 3 d", "due today"), a sub-line (last done, interval, current reading), the care text, and a Done button where the rules below give one.
+Each row: icon, title, a status after the title ("~2 days at this rate", "due in 9 days (2 Dec)", "3 days late", "due today"), a sub-line (last done, interval, current reading), the care text, and a Done button where the rules below give one.
 
 Row shown or hidden: *builder's call*, with this guidance — a row with nothing to say (no care text, no item, never done, no sensor) may be hidden; Water, Fertilize and Repot are always shown so "not recorded yet" is visible.
 
@@ -111,7 +111,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 |---|---|---|---|
 | F1 | No to-do list | Care text; last fertilized is never recorded (fertilizing can't be detected) | no |
 | F2 | List, interval mode, item not due | "due in 9 days (2 Dec)", last done, "every N days" | yes, outlined |
-| F3 | List, interval mode, due or overdue | Red, "overdue 3 d" | yes, solid |
+| F3 | List, interval mode, due or overdue | Red, "3 days late" | yes, solid |
 | F4 | List, no interval, sensor mode not active | Last done only | no |
 | F5 | List, sensor mode, conductivity went low | Plant opens "Fertilize X" ⇒ red; plant closes it when conductivity is back above min, and that records `fertilized` like any completed item | outlined, asks first |
 | F6 | List, sensor mode, conductivity fine | Information only (current reading) | no |
@@ -150,9 +150,10 @@ An open item with a due date in the future makes the row not red and not "due to
 
 ### Display types
 
-`display_type: full | compact`, same names and editor control as the flower card.
+`display_type: full | folded | compact`, same editor control as the flower card.
 
 - `full`: flower-card header; rows expanded (care text visible).
+- `folded`: flower-card header; rows folded, so the card fits next to a flower card.
 - `compact`: compact header; rows folded to their title + status line. Folded rows still turn red. A row can be tapped to expand or fold.
 - The display type only sets the starting state. Whether expand/fold is remembered across reloads is *builder's call* (default: not remembered).
 

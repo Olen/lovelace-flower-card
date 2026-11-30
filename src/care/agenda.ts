@@ -215,10 +215,15 @@ export function dueGroup(days: number): DueGroupKey {
   return 'week';
 }
 
+/** The tasks beyond the horizon: folded into "N more later". */
+export function laterTasks(tasks: AgendaTask[], horizon: number): AgendaTask[] {
+  return tasks.filter((task) => task.days > horizon);
+}
+
 function splitHorizon(tasks: AgendaTask[], horizon: number): { near: AgendaTask[]; later: AgendaTask[] } {
   return {
     near: tasks.filter((task) => task.days <= horizon),
-    later: tasks.filter((task) => task.days > horizon),
+    later: laterTasks(tasks, horizon),
   };
 }
 
