@@ -365,6 +365,11 @@ export default class FlowerCard extends LitElement {
         return 5;
     }
 
+    getGridOptions() {
+        // Below half a section the bars and their values no longer fit
+        return { columns: 12, min_columns: 6, rows: 'auto' };
+    }
+
     static get styles(): CSSResult[] {
         return [style, careButtonStyle, nextCareStyle];
     }
