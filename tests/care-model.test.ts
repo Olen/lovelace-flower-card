@@ -691,18 +691,18 @@ describe('statusLabel', () => {
   });
 
   it('says dry today for a prediction of zero days', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 23, 20, 0).toISOString() }, clock))
+    expect(statusLabel({ kind: 'prediction', at: '2026-11-23T20:00:00+01:00' }, clock))
       .toEqual({ key: 'care_status_prediction_today' });
   });
 
   it('uses the singular for a prediction of one day', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 24, 8, 0).toISOString() }, clock))
-      .toEqual({ key: 'care_status_prediction_one', date: new Date(2026, 10, 24, 8, 0).toISOString() });
+    expect(statusLabel({ kind: 'prediction', at: '2026-11-24T08:00:00+01:00' }, clock))
+      .toEqual({ key: 'care_status_prediction_one', date: '2026-11-24T08:00:00+01:00' });
   });
 
   it('counts days for a longer prediction', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 26, 8, 0).toISOString() }, clock))
-      .toEqual({ key: 'care_status_prediction', n: 3, date: new Date(2026, 10, 26, 8, 0).toISOString() });
+    expect(statusLabel({ kind: 'prediction', at: '2026-11-26T08:00:00+01:00' }, clock))
+      .toEqual({ key: 'care_status_prediction', n: 3, date: '2026-11-26T08:00:00+01:00' });
   });
 
   it('says tomorrow for a due date one day away', () => {
