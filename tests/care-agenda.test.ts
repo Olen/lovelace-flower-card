@@ -268,16 +268,16 @@ describe('applyFilter', () => {
 });
 
 describe('completedTodayEntries', () => {
-  const cistern = { uid: 'c1', key: 'task:fill_cistern' as const, summary: 'Fill cistern' };
+  const cistern = { id: 'c1', key: 'task:fill_cistern' as const, summary: 'Fill cistern' };
   const plants = [
-    { plant: 'plant.basil', name: 'Basilikum', completed: [cistern, { uid: 'w1', key: 'water' as const, summary: 'Water Basilikum' }] },
-    { plant: 'plant.chili', name: 'Chili', completed: [cistern, { uid: 'f1', key: 'fertilize' as const, summary: 'Fertilize Chili' }] },
+    { plant: 'plant.basil', name: 'Basilikum', completed: [cistern, { id: 'plant.basil|water', key: 'water' as const, summary: null }] },
+    { plant: 'plant.chili', name: 'Chili', completed: [cistern, { id: 'plant.chili|fertilize', key: 'fertilize' as const, summary: null }] },
   ];
 
   it('lists a shared task once with every plant, and follows show_care and show_tasks', () => {
     const all = completedTodayEntries(plants, agendaCareTypes(undefined), true);
     expect(all.map((entry) => `${entry.names.join('+')}:${entry.key}`)).toEqual(['Basilikum+Chili:task:fill_cistern', 'Basilikum:water', 'Chili:fertilize']);
     const narrowed = completedTodayEntries(plants, agendaCareTypes(['care_watering']), false);
-    expect(narrowed.map((entry) => entry.uid)).toEqual(['w1']);
+    expect(narrowed.map((entry) => entry.id)).toEqual(['plant.basil|water']);
   });
 });

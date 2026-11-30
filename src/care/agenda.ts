@@ -321,16 +321,16 @@ export interface PlantCompleted {
   completed: CompletedCare[];
 }
 
-/** One item completed today; a custom task shared by several plants is one item with every plant's name. */
+/** Care completed today; a custom task shared by several plants is one item with every plant's name. */
 export interface CompletedEntry {
-  uid: string;
+  id: string;
   key: AnyRowKey;
-  summary: string;
+  summary: string | null;
   plant: string;
   names: string[];
 }
 
-/** The items completed today that the agenda's config shows, in plant order, each listed once. */
+/** The care completed today that the agenda's config shows, in plant order, each listed once. */
 export function completedTodayEntries(plants: PlantCompleted[], careTypes: Set<CareType>, showTasks: boolean): CompletedEntry[] {
   const entries = new Map<string, CompletedEntry>();
   for (const plant of plants) {
@@ -339,9 +339,9 @@ export function completedTodayEntries(plants: PlantCompleted[], careTypes: Set<C
       if (!wanted) {
         continue;
       }
-      const entry = entries.get(item.uid);
+      const entry = entries.get(item.id);
       if (entry === undefined) {
-        entries.set(item.uid, { uid: item.uid, key: item.key, summary: item.summary, plant: plant.plant, names: [plant.name] });
+        entries.set(item.id, { id: item.id, key: item.key, summary: item.summary, plant: plant.plant, names: [plant.name] });
       } else {
         entry.names.push(plant.name);
       }

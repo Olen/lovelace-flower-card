@@ -10,6 +10,7 @@ import {
   MidnightRefresh,
   PLANT_INFO_INTERVAL_MS,
   PlantInfoCache,
+  plantInfoCache,
   pressCareDone,
   skipCareRow,
   snoozeCareRow,
@@ -144,6 +145,24 @@ describe('TodoSubscriptions', () => {
     expect(b.todo.items(LIST)).toEqual([item('x')]);
     expect(a.onChange).toHaveBeenCalledTimes(1);
     expect(b.onChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches the plant info again on a list change, not on the first message', async () => {
+    const hass = fakeHass();
+    hass.ws.mockResolvedValue({ result: { care: { todo_list: LIST } } });
+    const listener = vi.fn();
+    plantInfoCache.listen(PLANT, listener);
+    try {
+      plantInfoCache.refresh(hass, PLANT, 'A');
+      await settle();
+      subscriptions('A').todo.sync(hass, new Set([LIST]));
+      hass.subscriptions[0].callback({ items: [item('x')] });
+      expect(hass.ws).toHaveBeenCalledTimes(1);
+      hass.subscriptions[0].callback({ items: [] });
+      expect(hass.ws).toHaveBeenCalledTimes(2);
+    } finally {
+      plantInfoCache.unlisten(PLANT, listener);
+    }
   });
 
   it('unsubscribes when the last card drops the list, and subscribes afresh afterwards', async () => {
@@ -336,6 +355,51 @@ describe('PlantInfoCache', () => {
     const late = vi.fn();
     cache.listen(PLANT, late);
     expect(late).toHaveBeenCalledWith({ result, failed: true });
+  });
+
+  it('fetches again at once the plants whose list changed', async () => {
+    const hass = fakeHass();
+    hass.ws
+      .mockResolvedValueOnce({ result: { care: { todo_list: LIST } } })
+      .mockResolvedValueOnce({ result: { care: { todo_list: 'todo.other' } } })
+      .mockResolvedValue({ result: { care: { todo_list: LIST } } });
+    const cache = new PlantInfoCache();
+    cache.listen(PLANT, vi.fn());
+    cache.listen('plant.other', vi.fn());
+    cache.refresh(hass, PLANT, 'A');
+    cache.refresh(hass, 'plant.other', 'A');
+    await settle();
+
+    cache.listChanged(hass, LIST, 'A');
+    expect(hass.ws.mock.calls.map((call) => call[0])).toEqual([
+      { type: 'plant/get_info', entity_id: PLANT },
+      { type: 'plant/get_info', entity_id: 'plant.other' },
+      { type: 'plant/get_info', entity_id: PLANT },
+    ]);
+  });
+
+  it('fetches once more after the answer when the list changes during a fetch', async () => {
+    const hass = fakeHass();
+    const answers: ((reply: { result: Record<string, unknown> }) => void)[] = [];
+    hass.ws.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const cache = new PlantInfoCache();
+    const listener = vi.fn();
+    cache.listen(PLANT, listener);
+    cache.refresh(hass, PLANT, 'A');
+    answers[0]({ result: { care: { todo_list: LIST, version: 1 } } });
+    await settle();
+
+    cache.listChanged(hass, LIST, 'A');
+    cache.listChanged(hass, LIST, 'A');
+    cache.listChanged(hass, LIST, 'A');
+    expect(hass.ws).toHaveBeenCalledTimes(2);
+    answers[1]({ result: { care: { todo_list: LIST, version: 2 } } });
+    await settle();
+    expect(hass.ws).toHaveBeenCalledTimes(3);
+    answers[2]({ result: { care: { todo_list: LIST, version: 3 } } });
+    await settle();
+    expect(hass.ws).toHaveBeenCalledTimes(3);
+    expect(listener).toHaveBeenLastCalledWith({ result: { care: { todo_list: LIST, version: 3 } }, failed: false });
   });
 
   it('tells a listener about a failure before any result', async () => {
