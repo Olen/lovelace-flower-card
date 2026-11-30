@@ -17,6 +17,7 @@ import {
   doneConfirmation,
   dueUpdateOn,
   earliestSnoozeDate,
+  daysUntilCare,
   formatCareDate,
   initiallyExpanded,
   careHeaderDisplayType,
@@ -305,6 +306,48 @@ describe('buildCareRows fertilize', () => {
       expect(fertilize.alert).toBe('error');
       expect(fertilize.done).toBeNull();
     }
+  });
+
+  function problemRow(key: 'water' | 'fertilize', lastDone: Partial<Record<CareType, string>>): CareRow {
+    const sensor = key === 'water' ? 'moisture' : 'conductivity';
+    return row(buildCareRows(input({ care: careInfo({ [key]: 'sensor' }), attributes: problems(sensor), lastDone }), clock), key);
+  }
+
+  it('a moisture problem the day after watering by hand waits for the sensor, in yellow', () => {
+    const water = problemRow('water', { water: '2026-11-22T20:00:00+01:00' });
+    expect(water.status).toEqual({ kind: 'awaiting_sensor', date: '2026-11-22' });
+    expect(water.alert).toBe('warning');
+    expect(daysUntilCare(water, clock)).toBeNull();
+  });
+
+  it('a moisture problem two days after the last watering is due today again', () => {
+    expect(problemRow('water', { water: '2026-11-21T20:00:00+01:00' }).status).toEqual({ kind: 'due_today' });
+  });
+
+  it('a conductivity problem waits for the sensor until the plant is watered after fertilizing', () => {
+    const fertilize = problemRow('fertilize', {
+      fertilize: '2026-11-15T10:00:00+01:00',
+      water: '2026-11-14T10:00:00+01:00',
+    });
+    expect(fertilize.status).toEqual({ kind: 'awaiting_sensor', date: '2026-11-15' });
+    expect(fertilize.alert).toBe('warning');
+  });
+
+  it('a conductivity problem the day after the watering that followed fertilizing still waits', () => {
+    const fertilize = problemRow('fertilize', {
+      fertilize: '2026-11-15T10:00:00+01:00',
+      water: '2026-11-22T10:00:00+01:00',
+    });
+    expect(fertilize.status).toEqual({ kind: 'awaiting_sensor', date: '2026-11-15' });
+  });
+
+  it('a conductivity problem more than a day after the following watering is due today again', () => {
+    const fertilize = problemRow('fertilize', {
+      fertilize: '2026-11-15T10:00:00+01:00',
+      water: '2026-11-21T10:00:00+01:00',
+    });
+    expect(fertilize.status).toEqual({ kind: 'due_today' });
+    expect(fertilize.alert).toBe('error');
   });
 
   it('collects every open item of the type for Done', () => {

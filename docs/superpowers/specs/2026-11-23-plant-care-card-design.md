@@ -150,6 +150,8 @@ A problem without an open item (no list, or the plant has not opened one yet) sh
 
 An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. With a problem for the row it is **yellow** instead (`--warning-color`, the same band as red) and says "snoozed until <date>": the problem is known and put off. Nothing is stored; the card infers it from the problem and the future due date. Without a problem the row looks as before. The sub-line still shows the reading. The agenda (band, and its summary counts a snoozed problem as to do, not overdue) and the next-care line follow the same rule.
 
+A problem with no open item is red "due today", unless the sensor has not had time to show recorded care — water: within `SENSOR_CATCH_UP_DAYS` (1) of the watering; fertilize: until that long after the next watering following it (fertilizer shows in the conductivity only once water reaches it): then it is yellow "done <date> · waiting for the sensor" and the agenda leaves it out. Done by hand on a sensor row while the sensor is still low closes the item, and plant opens no new one until the next transition into low, so without this the row would turn red right after Done.
+
 When the plant has a list and no shown row is red or yellow, a small "All good" line with a check opens the rows (not after a failed refresh, which may hide something due).
 
 ### Display types
