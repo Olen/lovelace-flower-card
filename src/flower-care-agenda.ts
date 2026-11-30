@@ -18,7 +18,7 @@ import {
     TodoSubscriptions,
 } from './care/controller';
 import { buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, isTaskKey, showCareValueOf } from './care/model';
-import { renderRowActions, renderSnoozeMenu } from './care/row-actions';
+import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
     agendaSummary,
@@ -361,10 +361,11 @@ export default class FlowerCareAgenda extends LitElement {
     private renderThumb(task: AgendaTask): HTMLTemplateResult {
         const url = this.pictureUrl.get(task.plant);
         const open = () => moreInfo(this, task.plant);
+        // The row text is the keyboard target for the same action
         if (url) {
-            return html`<img class="agenda-thumb" src="${url}" alt="" @click="${open}">`;
+            return html`<img class="agenda-thumb" src="${url}" alt="" aria-hidden="true" @click="${open}">`;
         }
-        return html`<div class="agenda-thumb placeholder" @click="${open}"><ha-icon .icon="${'mdi:flower'}"></ha-icon></div>`;
+        return html`<div class="agenda-thumb placeholder" aria-hidden="true" @click="${open}"><ha-icon .icon="${'mdi:flower'}"></ha-icon></div>`;
     }
 
     private renderWhen(task: AgendaTask, clock: Clock): HTMLTemplateResult {
@@ -388,7 +389,8 @@ export default class FlowerCareAgenda extends LitElement {
             <div class="agenda-item">
                 <div class="agenda-row ${task.row.alert ? 'alert' : ''}">
                     ${this.renderThumb(task)}
-                    <div class="agenda-text" @click="${() => moreInfo(this, task.plant)}">
+                    <div class="agenda-text" role="button" tabindex="0"
+                        @click="${() => moreInfo(this, task.plant)}" @keydown="${onActivateKey(() => moreInfo(this, task.plant))}">
                         <div class="agenda-what">
                             <ha-icon .icon="${careRowIcon(task.row)}"></ha-icon>
                             <span class="agenda-plant">${task.names.join(', ')}</span>

@@ -21,6 +21,16 @@ function stopped(handler: () => void): (event: Event) => void {
     };
 }
 
+/** Makes a clickable element answer Enter and Space the way a button does. */
+export function onActivateKey(handler: () => void): (event: KeyboardEvent) => void {
+    return (event: KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            handler();
+        }
+    };
+}
+
 /** The ⏰ and Done buttons of a care row, shared by the care card and the agenda. */
 export function renderRowActions(hass: HassLanguageContext, row: CareRow, handlers: RowActionHandlers): HTMLTemplateResult {
     const snoozeLabel = localize(hass, 'care_snooze');

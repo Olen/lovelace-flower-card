@@ -4,7 +4,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, careStyle } from './care/styles';
 import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
-import { renderRowActions, renderSnoozeMenu } from './care/row-actions';
+import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     CareInfo,
     CareRow,
@@ -301,7 +301,8 @@ export default class FlowerCareCard extends LitElement {
         });
         return html`
             <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
-                <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
+                <div class="care-row-head" role="button" tabindex="0" aria-expanded="${expanded}"
+                    @click="${() => this.toggleRow(row.key)}" @keydown="${onActivateKey(() => this.toggleRow(row.key))}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
                     <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
