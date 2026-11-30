@@ -128,6 +128,7 @@ export default class FlowerCareCard extends LitElement {
                         },
                         {
                             name: "show_tasks",
+                            default: true,
                             selector: { boolean: {} }
                         }
                     ]
