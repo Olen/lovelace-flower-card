@@ -107,8 +107,8 @@ export interface CareRowInput {
 }
 
 export const SNOOZE_WINDOW_DAYS = 2;
-// How long care recorded by hand keeps a sensor problem yellow instead of red
-export const RECENT_CARE_DAYS = 7;
+// How long a sensor gets to show care before its problem is red again
+export const SENSOR_CATCH_UP_DAYS = 1;
 
 /** The built-in care types, in row order. */
 export const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
@@ -564,16 +564,33 @@ function statusOfDue(due: string, clock: Clock): RowStatus {
   return { kind: 'due', days, date };
 }
 
-/** A problem with no open item is due today, unless the care was recorded within RECENT_CARE_DAYS. */
-function problemStatus(lastDone: string | null, clock: Clock): RowStatus {
+/**
+ * A problem with no open item is due today, unless care was recorded and the sensor has not had time to show it.
+ *
+ * Moisture shows a watering at once. Fertilizer shows in the conductivity only once water reaches it,
+ * so a fertilizing waits for the next watering (or is that watering).
+ */
+function problemStatus(key: CareType, input: CareRowInput, clock: Clock): RowStatus {
+  const lastDone = careTypeState(key, input).lastDone;
   if (lastDone === null) {
     return { kind: 'due_today' };
   }
   const doneDay = dayOf(lastDone, clock.timeZone);
-  if (calendarDay(todayOf(clock)) - doneDay > RECENT_CARE_DAYS) {
+  const awaiting = { kind: 'awaiting_sensor', date: formatCalendarDay(doneDay) } as const;
+  let showsFrom = doneDay;
+  if (key === 'fertilize') {
+    const lastWatered = careTypeState('water', input).lastDone;
+    const wateredDay = lastWatered === null ? null : dayOf(lastWatered, clock.timeZone);
+    if (wateredDay === null || wateredDay < doneDay) {
+      // Not watered since: the sensor cannot see the fertilizer yet
+      return awaiting;
+    }
+    showsFrom = wateredDay;
+  }
+  if (calendarDay(todayOf(clock)) - showsFrom > SENSOR_CATCH_UP_DAYS) {
     return { kind: 'due_today' };
   }
-  return { kind: 'awaiting_sensor', date: formatCalendarDay(doneDay) };
+  return awaiting;
 }
 
 function alertLevelOf(status: RowStatus): AlertLevel {
@@ -731,7 +748,7 @@ function buildCareTypeRow(
       status = { kind: 'snoozed', days: status.days, date: status.date };
     }
   } else if (problems.has(key)) {
-    status = problemStatus(lastDone, clock);
+    status = problemStatus(key, input, clock);
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
   }

@@ -303,7 +303,7 @@ The part after `task:` names the task (its name in lowercase, with `_` for space
 
 ### Red rows
 
-A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. A problem with no open task is yellow too, with *done* and the date, when the care was recorded in the last 7 days: the sensor has not caught up yet (fertilizer shows in the conductivity only after the next watering). After that it is red again. Rows stay red when they are folded. When no row is red or yellow, a small *All good* line at the top says so.
+A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. A problem with no open task is yellow too, with *done* and the date, while the sensor has not had time to show the care: a day after watering, and for fertilizing until a day after the next watering (fertilizer shows in the conductivity only once water reaches it). After that it is red again. Rows stay red when they are folded. When no row is red or yellow, a small *All good* line at the top says so.
 
 ### Wide cards
 
