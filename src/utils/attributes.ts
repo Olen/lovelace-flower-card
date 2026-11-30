@@ -6,6 +6,7 @@ import { careFields, careIcons, default_show_bars, getCareFields } from "./const
 import { getHassLanguage, localize, localizeReading } from "../localize/localize";
 import { entityDisplayName, formatStateNumber, moreInfo, numericState } from "./utils";
 import { extraBarAttributes } from "./extra-bars";
+import { onActivateKey } from "../care/row-actions";
 import FlowerCard from "../flower-card";
 
 /** The badge options both cards share. */
@@ -137,8 +138,10 @@ export const careBadgeVisual = (
 
 export const renderCareBadge = (card: BadgeHost, badge: ExtraBadge): TemplateResult => {
     const { icon, color, tip } = careBadgeVisual(badge, getHassLanguage(card._hass));
+    const open = () => card.openCareDialog(badge);
     return html`
-        <div class="extra-badge tooltip" @click="${(e: Event) => { e.stopPropagation(); card.openCareDialog(badge); }}">
+        <div class="extra-badge tooltip" role="button" tabindex="0" aria-label="${tip}"
+            @click="${(e: Event) => { e.stopPropagation(); open(); }}" @keydown="${onActivateKey(open)}">
             <div class="tip" style="text-align:center;">${tip}</div>
             <ha-icon .icon="${icon}" style="color: ${color}"></ha-icon>
         </div>
@@ -191,8 +194,10 @@ export const renderBattery = (card: BadgeHost) => {
     const icon = level.icon;
     const color = getColor(state);
 
+    const open = () => moreInfo(card, batterySensor);
     return html`
-        <div class="battery tooltip" @click="${(e: Event) => { e.stopPropagation(); moreInfo(card, batterySensor)}}">
+        <div class="battery tooltip" role="button" tabindex="0" aria-label="${state}%"
+            @click="${(e: Event) => { e.stopPropagation(); open(); }}" @keydown="${onActivateKey(open)}">
             <div class="tip" style="text-align:center;">${state}%</div>
             <ha-icon .icon="${icon}" style="color: ${color}"></ha-icon>
         </div>
@@ -345,8 +350,10 @@ export const renderExtraBadge = (card: BadgeHost, badge: ExtraBadge) => {
     // Build tooltip text
     const tooltipText = `${tooltipLabel}: ${displayValue}`;
 
+    const open = () => moreInfo(card, badgeEntity);
     return html`
-        <div class="extra-badge tooltip" @click="${(e: Event) => { e.stopPropagation(); moreInfo(card, badgeEntity)}}">
+        <div class="extra-badge tooltip" role="button" tabindex="0" aria-label="${tooltipText}"
+            @click="${(e: Event) => { e.stopPropagation(); open(); }}" @keydown="${onActivateKey(open)}">
             <div class="tip" style="text-align:center;">${tooltipText}</div>
             <ha-icon .icon="${icon}" style="color: ${color}"></ha-icon>
             ${badge.show_state ? html`<span class="badge-text">${displayValue}</span>` : ''}
@@ -445,8 +452,11 @@ export const renderAttribute = (card: FlowerCard, attr: DisplayedAttribute) => {
     // bar can leave room for it (see .has-units in styles.ts).
     const attributeCssClass = `attribute tooltip ${useFullWidth ? 'width-100' : ''}${useFullWidth && showUnits ? ' has-units' : ''}${showLimits ? ' has-limits' : ''}`;
 
+    const open = () => moreInfo(card, attr.sensor);
+    const ariaLabel = aval ? `${translatedName}: ${display_val} ${unitTooltip}` : `${translatedName}: ${card._hass.localize('state.default.unavailable')}`;
     return html`
-        <div class="${attributeCssClass}" @click="${() => moreInfo(card, attr.sensor)}">
+        <div class="${attributeCssClass}" role="button" tabindex="0" aria-label="${ariaLabel}"
+            @click="${open}" @keydown="${onActivateKey(open)}">
             <div class="tip" style="text-align:center;">${toolTip}</div>
             <ha-icon .icon="${icon}"></ha-icon>
             <div class="meter red">

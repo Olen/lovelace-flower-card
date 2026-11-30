@@ -680,3 +680,29 @@ describe('renderAttribute limits', () => {
     expect(container.querySelector('.attribute')?.classList.contains('has-limits')).toBe(true);
   });
 });
+
+describe('renderAttribute keyboard', () => {
+  it('opens the sensor on Enter, like a click', () => {
+    const card = Object.assign(document.createElement('div'), {
+      _hass: { localize: () => '' },
+      config: {},
+    }) as unknown as FlowerCard;
+    const attr: DisplayedAttribute = {
+      name: 'moisture',
+      current: 50,
+      limits: { min: 10, max: 90 },
+      icon: 'mdi:water',
+      sensor: 'sensor.moisture',
+      unit_of_measurement: '%',
+      display_state: '50',
+    };
+    const opened: string[] = [];
+    card.addEventListener('hass-more-info', (event) => opened.push((event as CustomEvent).detail.entityId));
+    const container = document.createElement('div');
+    render(renderAttribute(card, attr), container);
+
+    container.querySelector('.attribute')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+
+    expect(opened).toEqual(['sensor.moisture']);
+  });
+});
