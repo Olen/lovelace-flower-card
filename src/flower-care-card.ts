@@ -301,11 +301,13 @@ export default class FlowerCareCard extends LitElement {
         });
         return html`
             <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
-                <div class="care-row-head" role="button" tabindex="0" aria-expanded="${expanded}"
-                    @click="${() => this.toggleRow(row.key)}" @keydown="${onActivateKey(() => this.toggleRow(row.key))}">
-                    <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
-                    <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
-                    <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
+                <div class="care-row-head">
+                    <div class="care-row-toggle" role="button" tabindex="0" aria-expanded="${expanded}"
+                        @click="${() => this.toggleRow(row.key)}" @keydown="${onActivateKey(() => this.toggleRow(row.key))}">
+                        <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
+                        <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
+                        <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
+                    </div>
                     ${actions}
                 </div>
                 ${renderSnoozeMenu(this._hass, row, this._snoozeMenuRow === row.key, (days) => this.snooze(row, days))}

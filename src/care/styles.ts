@@ -103,8 +103,15 @@ export const careStyle = css`
   display: flex;
   align-items: center;
   gap: 8px;
-  cursor: pointer;
   min-height: 36px;
+}
+.care-row-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
 }
 .care-row-head ha-icon {
   color: var(--secondary-text-color);
