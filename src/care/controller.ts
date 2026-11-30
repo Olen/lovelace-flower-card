@@ -361,12 +361,12 @@ export class ConfirmDoneDialog {
             >
                 <div>${this.text}</div>
                 <div slot="footer" class="care-confirm-actions">
-                    <button class="care-button outlined" @click="${() => this.close()}">
+                    <ha-button appearance="plain" @click="${() => this.close()}">
                         ${localize(hass, 'care_cancel')}
-                    </button>
-                    <button class="care-button solid" @click="${() => this.confirm()}">
+                    </ha-button>
+                    <ha-button appearance="accent" @click="${() => this.confirm()}">
                         ${localize(hass, 'care_confirm_done')}
-                    </button>
+                    </ha-button>
                 </div>
             </ha-dialog>
         `;

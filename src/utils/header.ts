@@ -2,6 +2,7 @@ import { HTMLTemplateResult, TemplateResult, html, nothing } from 'lit';
 import { CardName, DisplayType } from '../types/flower-card-types';
 import { missingImage } from './constants';
 import { entityDisplayName } from './utils';
+import { onActivateKey } from '../care/row-actions';
 
 export interface HeaderParams {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -30,6 +31,25 @@ export function renderImageDialog(imageUrl: string | undefined, displayName: str
     `;
 }
 
+function renderHeaderImage(p: HeaderParams, displayName: string): HTMLTemplateResult {
+    const src = p.imageUrl || missingImage;
+    if (!p.imageLightbox) {
+        return html`<img src="${src}" alt="">`;
+    }
+    const open = () => p.onImageClick?.();
+    return html`<img
+        src="${src}"
+        class="has-lightbox"
+        role="button"
+        tabindex="0"
+        alt="${displayName}"
+        @click="${(e: Event) => {
+            e.stopPropagation();
+            open();
+        }}"
+        @keydown="${onActivateKey(open)}">`;
+}
+
 export function renderPlantHeader(p: HeaderParams): HTMLTemplateResult {
     const headerCssClass = p.displayType === DisplayType.Compact ? 'header-compact' : 'header';
     const noImageClass = p.hideImage ? ' no-image' : '';
@@ -39,15 +59,8 @@ export function renderPlantHeader(p: HeaderParams): HTMLTemplateResult {
 
     return html`
             <div class="${headerCssClass}${noImageClass}" @click="${() => p.onClick()}">
-                ${!p.hideImage ? html`<img
-                    src="${p.imageUrl || missingImage}"
-                    class="${p.imageLightbox ? 'has-lightbox' : ''}"
-                    @click="${(e: Event) => {
-                        if (!p.imageLightbox) return;
-                        e.stopPropagation();
-                        p.onImageClick?.();
-                    }}">` : ''}
-                <span id="name"> ${displayName} <ha-icon .icon="mdi:${alertIcon}"></ha-icon>
+                ${!p.hideImage ? renderHeaderImage(p, displayName) : ''}
+                <span id="name" role="button" tabindex="0" @keydown="${onActivateKey(() => p.onClick())}"> ${displayName} <ha-icon .icon="mdi:${alertIcon}"></ha-icon>
                 </span>
                 <span id="battery">${p.badges}</span>
                 ${!p.hideSpecies ? html`<span id="species">${species}</span>` : ''}

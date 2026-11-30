@@ -1,23 +1,7 @@
 import { css } from 'lit';
 
-/** Done buttons and the early-Done dialog, shared by both cards. */
+/** Row actions, the snooze menu and the early-Done dialog, shared by all three cards. */
 export const careButtonStyle = css`
-.care-button {
-  font: inherit;
-  font-size: 0.9em;
-  padding: 4px 12px;
-  border-radius: 16px;
-  border: 1px solid var(--primary-color);
-  cursor: pointer;
-}
-.care-button.outlined {
-  background: none;
-  color: var(--primary-color);
-}
-.care-button.solid {
-  background-color: var(--primary-color);
-  color: var(--text-primary-color, #fff);
-}
 .care-confirm-actions {
   display: flex;
   justify-content: flex-end;
@@ -82,9 +66,6 @@ export const nextCareStyle = css`
 }
 .next-care-item.alert.warning {
   color: var(--warning-color, #ffa600);
-}
-.next-care-item .care-button {
-  padding: 2px 10px;
 }
 `;
 

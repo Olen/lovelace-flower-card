@@ -1,5 +1,5 @@
 import { HTMLTemplateResult, html, nothing } from 'lit';
-import { CareRow, Clock, earliestSnoozeDate, skipInterval } from './model';
+import { CareRow, Clock, DoneAction, earliestSnoozeDate, skipInterval } from './model';
 import { HassLanguageContext, localize, localizeWith } from '../localize/localize';
 
 export const SNOOZE_CHOICES: { days: number; label: string }[] = [
@@ -19,6 +19,14 @@ function stopped(handler: () => void): (event: Event) => void {
         event.stopPropagation();
         handler();
     };
+}
+
+/** ha-button's look for a row's Done: filled when the task is due, outlined before. */
+export function doneAppearance(done: DoneAction): 'accent' | 'outlined' {
+    if (done.emphasis === 'solid') {
+        return 'accent';
+    }
+    return 'outlined';
 }
 
 /** Makes a clickable element answer Enter and Space the way a button does. */
@@ -46,9 +54,9 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
                     <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
                 </button>`}
             ${row.done === null ? nothing : html`
-                <button class="care-button ${row.done.emphasis}" @click="${stopped(handlers.pressDone)}">
+                <ha-button size="s" appearance="${doneAppearance(row.done)}" @click="${stopped(handlers.pressDone)}">
                     ${localize(hass, 'care_done')}
-                </button>`}
+                </ha-button>`}
         </span>`;
 }
 
@@ -67,6 +75,16 @@ function submitDate(snoozeUntil: (date: string) => void): (event: SubmitEvent) =
     };
 }
 
+// ha-button cannot submit a form from inside our shadow root; requestSubmit keeps the date field's checks
+function submitOwnForm(event: Event): void {
+    event.stopPropagation();
+    const form = (event.currentTarget as HTMLElement).closest('form');
+    if (form === null) {
+        throw new Error('The Set button is not inside the date form');
+    }
+    form.requestSubmit();
+}
+
 function renderSkip(hass: HassLanguageContext, row: CareRow, skip: () => void): HTMLTemplateResult | typeof nothing {
     const interval = skipInterval(row);
     if (interval === null) {
@@ -74,9 +92,9 @@ function renderSkip(hass: HassLanguageContext, row: CareRow, skip: () => void): 
     }
     const hint = localizeWith(hass, 'care_skip_hint', { n: interval });
     return html`
-        <button class="care-button outlined" title="${hint}" aria-label="${hint}" @click="${stopped(skip)}">
+        <ha-button size="s" appearance="outlined" title="${hint}" aria-label="${hint}" @click="${stopped(skip)}">
             ${localize(hass, 'care_skip')}
-        </button>`;
+        </ha-button>`;
 }
 
 /** The +1 day / +3 days / +1 week choices, Skip on a schedule, and a date field under a row whose snooze menu is open. */
@@ -95,14 +113,14 @@ export function renderSnoozeMenu(
     return html`
         <div class="care-snooze-menu">
             ${SNOOZE_CHOICES.map((choice) => html`
-                <button class="care-button outlined" @click="${stopped(() => handlers.snooze(choice.days))}">
+                <ha-button size="s" appearance="outlined" @click="${stopped(() => handlers.snooze(choice.days))}">
                     +${localize(hass, choice.label)}
-                </button>`)}
+                </ha-button>`)}
             ${renderSkip(hass, row, handlers.skip)}
             <form class="care-snooze-date" @submit="${submitDate(handlers.snoozeUntil)}">
                 <input type="date" name="date" required min="${earliestSnoozeDate(clock)}"
                     aria-label="${localize(hass, 'care_snooze_pick')}" title="${localize(hass, 'care_snooze_pick')}">
-                <button type="submit" class="care-button outlined">${localize(hass, 'care_snooze_set')}</button>
+                <ha-button size="s" appearance="outlined" @click="${submitOwnForm}">${localize(hass, 'care_snooze_set')}</ha-button>
             </form>
         </div>`;
 }

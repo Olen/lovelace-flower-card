@@ -171,10 +171,6 @@ ha-card {
   border-radius: 8px;
   padding: 0 5px;
 }
-.care-button.small {
-  font-size: 0.8em;
-  padding: 2px 10px;
-}
 .agenda-item .care-snooze-menu {
   padding: 0 8px 4px;
 }
@@ -204,14 +200,5 @@ ha-card {
 }
 .agenda-completed-item ha-icon {
   color: var(--secondary-text-color);
-}
-.agenda-later button,
-.agenda-completed button {
-  font: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  color: var(--primary-color);
-  cursor: pointer;
 }
 `;
