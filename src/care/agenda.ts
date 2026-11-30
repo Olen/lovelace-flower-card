@@ -270,3 +270,47 @@ export function agendaSummary(tasks: AgendaTask[], horizon: number): AgendaSumma
   const counted = tasks.filter((task) => task.days <= horizon && task.row.status.kind !== 'prediction');
   return { todo: counted.length, overdue: counted.filter((task) => task.days < 0).length };
 }
+
+/** The care-type chips, plus one for all custom tasks. */
+export type FilterKind = CareType | 'task';
+export const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
+
+export function filterKindOf(task: AgendaTask): FilterKind {
+  return isTaskKey(task.row.key) ? 'task' : task.row.key as CareType;
+}
+
+export interface FilterChips {
+  areas: string[];   // area ids, '' for no area; empty when there is only one area
+  kinds: FilterKind[];
+}
+
+/** The chips the tasks offer: areas only when there is more than one, care kinds that are present. */
+export function filterChips(tasks: AgendaTask[]): FilterChips {
+  const areas = [...new Set(tasks.map((task) => task.area ?? ''))];
+  const kinds = FILTER_KINDS.filter((kind) => tasks.some((task) => filterKindOf(task) === kind));
+  return { areas: areas.length > 1 ? areas : [], kinds };
+}
+
+export interface AgendaFilter {
+  area: string | null;
+  care: FilterKind | null;
+}
+
+/** Applies the chosen chips; a choice whose chip is gone, or any choice while chips are off, is ignored. */
+export function applyFilter(tasks: AgendaTask[], filter: AgendaFilter, enabled: boolean): AgendaTask[] {
+  if (!enabled) {
+    return tasks;
+  }
+  const chips = filterChips(tasks);
+  const area = filter.area !== null && chips.areas.includes(filter.area) ? filter.area : null;
+  const care = filter.care !== null && chips.kinds.includes(filter.care) ? filter.care : null;
+  return tasks.filter((task) => {
+    if (area !== null && (task.area ?? '') !== area) {
+      return false;
+    }
+    if (care !== null && filterKindOf(task) !== care) {
+      return false;
+    }
+    return true;
+  });
+}

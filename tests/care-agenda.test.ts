@@ -3,6 +3,7 @@ import {
   agendaCareTypes,
   agendaSummary,
   agendaTasks,
+  applyFilter,
   AgendaTask,
   bulkWaterTasks,
   dueGroup,
@@ -247,5 +248,20 @@ describe('custom tasks in the agenda', () => {
   it('keeps custom tasks out of Water all', () => {
     const tasks = agendaTasks(plants, agendaCareTypes(undefined), true, true, clock);
     expect(bulkWaterTasks(tasks).map((t) => t.row.key)).toEqual(['water']);
+  });
+});
+
+describe('applyFilter', () => {
+  const tasks = [task('basil', 0, 'kjokken'), task('pilea', 1, 'kontor', 'fertilize')];
+
+  it('narrows to the chosen area and care type', () => {
+    expect(applyFilter(tasks, { area: 'kontor', care: null }, true).map((t) => t.name)).toEqual(['pilea']);
+    expect(applyFilter(tasks, { area: null, care: 'water' }, true).map((t) => t.name)).toEqual(['basil']);
+  });
+
+  it('ignores a choice whose chip is gone, and every choice while the chips are off', () => {
+    const basilOnly = [tasks[0]];
+    expect(applyFilter(basilOnly, { area: 'kontor', care: 'fertilize' }, true).map((t) => t.name)).toEqual(['basil']);
+    expect(applyFilter(tasks, { area: 'kontor', care: null }, false).map((t) => t.name)).toEqual(['basil', 'pilea']);
   });
 });

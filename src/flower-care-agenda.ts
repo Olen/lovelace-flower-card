@@ -17,16 +17,19 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, isTaskKey, showCareValueOf } from './care/model';
+import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, showCareValueOf } from './care/model';
 import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
     agendaSummary,
     agendaTasks,
+    applyFilter,
     AgendaGroup,
     AgendaTask,
     bulkWaterTasks,
     DEFAULT_DAYS,
+    filterChips,
+    FilterKind,
     GroupBy,
     groupByArea,
     groupByDue,
@@ -43,13 +46,6 @@ import { localize, localizeWith } from './localize/localize';
 import { entityDisplayName, getConfigFormLanguage, moreInfo, resolveEntityPicture } from './utils/utils';
 
 const CARD_LABEL = 'Flower care agenda';
-// The care-type chips, plus one for all custom tasks
-type FilterKind = CareType | 'task';
-const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
-
-function filterKindOf(task: AgendaTask): FilterKind {
-    return isTaskKey(task.row.key) ? 'task' : task.row.key as CareType;
-}
 
 export function validateAgendaConfig(config: Partial<FlowerCareAgendaConfig>): FlowerCareAgendaConfig {
     validateAgendaOptions(config);
@@ -445,14 +441,14 @@ export default class FlowerCareAgenda extends LitElement {
         if (!this.config?.show_filters) {
             return nothing;
         }
-        const areas = [...new Set(tasks.map((task) => task.area ?? ''))].sort((a, b) => this.areaName(a).localeCompare(this.areaName(b)));
-        const kinds = FILTER_KINDS.filter((kind) => tasks.some((task) => filterKindOf(task) === kind));
+        const { areas, kinds } = filterChips(tasks);
+        areas.sort((a, b) => this.areaName(a).localeCompare(this.areaName(b)));
         return html`
             <div class="agenda-chips">
-                ${areas.length > 1 ? areas.map((area) => html`
+                ${areas.map((area) => html`
                     <button class="agenda-chip" aria-pressed="${this.filterArea === area}" @click="${() => this.toggleFilterArea(area)}">
                         ${this.areaName(area)}
-                    </button>`) : nothing}
+                    </button>`)}
                 ${kinds.map((kind) => html`
                     <button class="agenda-chip" aria-pressed="${this.filterCare === kind}" @click="${() => this.toggleFilterCare(kind)}">
                         <ha-icon .icon="${kind === 'task' ? TASK_ICON : careRowIcons[kind]}"></ha-icon>${localize(this._hass, kind === 'task' ? 'agenda_tasks' : `care_row_${kind}`)}
@@ -461,15 +457,8 @@ export default class FlowerCareAgenda extends LitElement {
     }
 
     private filtered(tasks: AgendaTask[]): AgendaTask[] {
-        return tasks.filter((task) => {
-            if (this.filterArea !== null && (task.area ?? '') !== this.filterArea) {
-                return false;
-            }
-            if (this.filterCare !== null && filterKindOf(task) !== this.filterCare) {
-                return false;
-            }
-            return true;
-        });
+        const filter = { area: this.filterArea, care: this.filterCare };
+        return applyFilter(tasks, filter, this.config?.show_filters ?? false);
     }
 
     private renderSummary(tasks: AgendaTask[]): HTMLTemplateResult {
