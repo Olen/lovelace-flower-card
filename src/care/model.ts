@@ -374,6 +374,14 @@ function statusOfDue(due: string, now: Date): RowStatus {
   return { kind: 'due', days, date };
 }
 
+/** Overdue, due today, due within two days, or undated (due now). */
+function withinSnoozeWindow(due: string | null, now: Date): boolean {
+  if (due === null) {
+    return true;
+  }
+  return dueInDays(due, now) <= SNOOZE_WINDOW_DAYS;
+}
+
 function earliestDue(openItems: TodoItem[]): string | null {
   let earliest: string | null = null;
   for (const item of openItems) {
@@ -467,6 +475,9 @@ function buildCareTypeRow(
   let status: RowStatus = { kind: 'none' };
   if (due !== null) {
     status = statusOfDue(due, now);
+  } else if (openItems.length > 0) {
+    // Plant always dates its items; an undated one was added by hand and is meant to be done
+    status = { kind: 'due_today' };
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
   } else if (problems.has(key)) {
@@ -484,7 +495,7 @@ function buildCareTypeRow(
   }
 
   let snooze: CareRow['snooze'] = null;
-  if (hasList && hasOpenItems && due !== null && dueInDays(due, now) <= SNOOZE_WINDOW_DAYS) {
+  if (hasList && hasOpenItems && withinSnoozeWindow(due, now)) {
     snooze = { uids, due };
   }
 
@@ -683,7 +694,7 @@ export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
       intervalDays: null,
       texts: [],
       done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined' },
-      snooze: due !== null && dueInDays(due, now) <= SNOOZE_WINDOW_DAYS ? { uids, due } : null,
+      snooze: withinSnoozeWindow(due, now) ? { uids, due } : null,
       progress: null,
       reading: null,
       task: { slug: group.slug, summary: summaryOf(group.open, due), plants: group.plants },

@@ -126,6 +126,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 - **Outlined** when the item is not yet due; **solid** when due or overdue.
 - Pressing it completes the item: `todo.update_item` with `status: completed`. Nothing else. Plant reacts exactly as if the item were ticked off in the to-do panel: reports the care event and plans the next item (due = completed date + interval).
 - If several open items of the same care type exist, Done completes all of them (matches `care.py` `_async_complete_open`).
+- An open item without a due date is **due now**: red, "due today", solid Done, snooze offered. Plant always dates its items, so this only happens for items added by hand, and those are meant to be done. Custom `task:` items follow the same rule.
 - Pressing an **outlined** (not yet due) Done asks first: "Not due until 2 Dec. Mark as done now?" with **Mark as done** and **Cancel** (Cancel, Escape or clicking outside changes nothing). A solid one completes at once.
 
 ### Row extras (Olen: all four)

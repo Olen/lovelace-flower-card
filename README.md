@@ -247,6 +247,8 @@ How a task row behaves depends on how the plant is set up. You choose with the p
 
 A watering or fertilizing the plant notices by itself ticks the task off too, whichever way you set it up.
 
+A task without a due date counts as due now: the plant always dates its own tasks, so an undated one was added by hand, and the card takes it as something to do today. The same goes for [extra tasks](#extra-tasks).
+
 ### Snooze
 
 A row with an open task has a ⏰ button. The button appears when the task is due within two days or overdue. It moves the task's due date by 1 day, 3 days or 1 week, counted from today if the task is overdue. Nothing else changes: the task stays in your to-do list with the new date.

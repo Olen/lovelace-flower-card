@@ -198,10 +198,12 @@ describe('buildCareRows water', () => {
     expect(water.intervalDays).toBe(7);
   });
 
-  it('an open item without due gives no status', () => {
+  it('an open item without a due date is due now', () => {
     const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items: [item('water')] }), now), 'water');
-    expect(water.status).toEqual({ kind: 'none' });
-    expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'outlined' });
+    expect(water.status).toEqual({ kind: 'due_today' });
+    expect(water.alert).toBe(true);
+    expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid' });
+    expect(water.snooze).toEqual({ uids: ['uid-water'], due: null });
   });
 });
 
@@ -367,12 +369,12 @@ describe('last done', () => {
     expect(water.lastDone).toBe('2026-11-01T09:00:00+01:00');
   });
 
-  it('treats an open item with an unparsable due as having no due', () => {
+  it('treats an open item with an unparsable due as undated, so due now', () => {
     const items = [item('water', { due: 'garbage' })];
     const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), now), 'water');
-    expect(water.status).toEqual({ kind: 'none' });
-    expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'outlined' });
-    expect(water.snooze).toBeNull();
+    expect(water.status).toEqual({ kind: 'due_today' });
+    expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid' });
+    expect(water.snooze).toEqual({ uids: ['uid-water'], due: null });
   });
 
   it('uses the newest completed item', () => {
@@ -855,7 +857,8 @@ describe('buildTaskRows', () => {
   it('treats an open task without a date as due now', () => {
     const [undated] = buildTaskRows(input({ items: [item('task:check')] }), now);
     expect(undated.status).toEqual({ kind: 'due_today' });
-    expect(undated.snooze).toBeNull();
+    expect(undated.done?.emphasis).toBe('solid');
+    expect(undated.snooze).toEqual({ uids: ['uid-task:check'], due: null });
   });
 
   it('leaves out other plants, completed tasks and built-in items, and needs a list', () => {
