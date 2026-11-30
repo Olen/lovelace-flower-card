@@ -110,6 +110,12 @@ export default class FlowerCareAgenda extends LitElement {
     connectedCallback(): void {
         super.connectedCallback();
         this.watchPlants();
+        // The cache forgot a plant if this was its last card while disconnected
+        if (this._hass) {
+            for (const plant of this.plants) {
+                plantInfoCache.refresh(this._hass, plant, CARD_LABEL);
+            }
+        }
         this.syncTodo();
     }
 

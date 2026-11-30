@@ -396,9 +396,10 @@ export function snoozeCareRow(hass: CareHass, list: string, row: CareRow, days: 
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
     }
-    const due = snoozedDueUpdate(snooze.due, days, careClock(hass));
-    for (const uid of snooze.uids) {
-        hass.callService('todo', 'update_item', { item: uid, ...due }, { entity_id: list })
+    const clock = careClock(hass);
+    for (const item of snooze.items) {
+        const due = snoozedDueUpdate(item.due, days, clock);
+        hass.callService('todo', 'update_item', { item: item.uid, ...due }, { entity_id: list })
             .catch((err: unknown) => console.warn(`${cardName}: Failed to snooze ${row.key}:`, err));
     }
 }
@@ -441,6 +442,10 @@ export class CareTasksController implements ReactiveController {
     hostConnected(): void {
         if (this.plant !== undefined) {
             plantInfoCache.listen(this.plant, this.onPlantInfo);
+            // The cache forgot the plant if this was its last card while disconnected
+            if (this.hass !== undefined) {
+                plantInfoCache.refresh(this.hass, this.plant, this.cardName);
+            }
         }
         this.syncTodoSubscription();
     }

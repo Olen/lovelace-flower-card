@@ -93,7 +93,7 @@ function waterRow(overrides: Partial<CareRow> = {}): CareRow {
     intervalDays: 7,
     texts: [],
     done: { uids: ['a', 'b'], emphasis: 'solid', sensor: false },
-    snooze: { uids: ['a', 'b'], due: '2026-11-23' },
+    snooze: { items: [{ uid: 'a', due: '2026-11-23' }, { uid: 'b', due: '2026-11-23' }], due: '2026-11-23' },
     progress: null,
     reading: null,
     ...overrides,
@@ -395,7 +395,7 @@ describe('snoozeCareRow', () => {
   it('moves an overdue item to today plus the days, counted in Home Assistant\'s zone', () => {
     vi.useFakeTimers({ now });
     const hass = fakeHass('Europe/Oslo');
-    snoozeCareRow(hass, LIST, waterRow({ snooze: { uids: ['a'], due: '2026-11-23' } }), 1, 'A');
+    snoozeCareRow(hass, LIST, waterRow({ snooze: { items: [{ uid: 'a', due: '2026-11-23' }], due: '2026-11-23' } }), 1, 'A');
     expect(hass.callService.mock.calls).toEqual([
       ['todo', 'update_item', { item: 'a', due_date: '2026-11-25' }, { entity_id: LIST }],
     ]);
@@ -404,24 +404,30 @@ describe('snoozeCareRow', () => {
   it('counts from the browser\'s day only when that is Home Assistant\'s zone', () => {
     vi.useFakeTimers({ now });
     const hass = fakeHass('UTC');
-    snoozeCareRow(hass, LIST, waterRow({ snooze: { uids: ['a'], due: '2026-11-23' } }), 1, 'A');
+    snoozeCareRow(hass, LIST, waterRow({ snooze: { items: [{ uid: 'a', due: '2026-11-23' }], due: '2026-11-23' } }), 1, 'A');
     expect(hass.callService.mock.calls[0][2]).toEqual({ item: 'a', due_date: '2026-11-24' });
   });
 
-  it('moves a future item from its own due date, every open item alike', () => {
+  it('moves every open item from its own due, dated or timed', () => {
     vi.useFakeTimers({ now });
     const hass = fakeHass();
-    snoozeCareRow(hass, LIST, waterRow({ snooze: { uids: ['a', 'b'], due: '2026-11-26' } }), 3, 'A');
+    const items = [
+      { uid: 'a', due: '2026-11-26' },
+      { uid: 'b', due: '2026-11-25T17:00:00+01:00' },
+      { uid: 'c', due: null },
+    ];
+    snoozeCareRow(hass, LIST, waterRow({ snooze: { items, due: '2026-11-24' } }), 3, 'A');
     expect(hass.callService.mock.calls.map((call) => call[2])).toEqual([
       { item: 'a', due_date: '2026-11-29' },
-      { item: 'b', due_date: '2026-11-29' },
+      { item: 'b', due_datetime: '2026-11-28T16:00:00.000Z' },
+      { item: 'c', due_date: '2026-11-27' },
     ]);
   });
 
   it('keeps the time of a timed item and writes due_datetime', () => {
     vi.useFakeTimers({ now });
     const hass = fakeHass();
-    snoozeCareRow(hass, LIST, waterRow({ snooze: { uids: ['a'], due: '2026-11-20T10:00:00+01:00' } }), 3, 'A');
+    snoozeCareRow(hass, LIST, waterRow({ snooze: { items: [{ uid: 'a', due: '2026-11-20T10:00:00+01:00' }], due: '2026-11-20T10:00:00+01:00' } }), 3, 'A');
     expect(hass.callService.mock.calls[0][2]).toEqual({ item: 'a', due_datetime: '2026-11-27T09:00:00.000Z' });
   });
 
@@ -562,6 +568,22 @@ describe('CareTasksController', () => {
     expect(hass.ws).toHaveBeenCalledTimes(1);
     expect(hass.subscriptions).toHaveLength(1);
     expect(second.care).toEqual(care);
+  });
+
+  it('fetches again on reconnect when the cache forgot the plant meanwhile', async () => {
+    const hass = fakeHass();
+    hass.ws.mockResolvedValue({ result: { care } });
+    const host = fakeHost();
+    const tasks = controller(host);
+    tasks.update(hass, PLANT);
+    tasks.hostDisconnected();
+    await settle();
+    expect(tasks.care).toBeUndefined();
+
+    tasks.hostConnected();
+    await settle();
+    expect(hass.ws).toHaveBeenCalledTimes(2);
+    expect(tasks.care).toEqual(care);
   });
 
   it('lets go of the list when the host disconnects', async () => {

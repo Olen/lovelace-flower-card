@@ -36,6 +36,17 @@ export interface DoneAction {
   sensor: boolean;
 }
 
+/** The open items a snooze moves, each from its own due; `due` is the earliest, the one the window was judged by. */
+export interface SnoozeAction {
+  items: SnoozeItem[];
+  due: string | null;
+}
+
+export interface SnoozeItem {
+  uid: string;
+  due: string | null;
+}
+
 export interface TaskInfo {
   slug: string;
   summary: string;
@@ -50,7 +61,7 @@ export interface CareRow {
   intervalDays: number | null;
   texts: string[];
   done: DoneAction | null;
-  snooze: { uids: string[]; due: string | null } | null;
+  snooze: SnoozeAction | null;
   progress: number | null;
   reading: RowReading | null;
   task?: TaskInfo;
@@ -481,6 +492,10 @@ function statusOfDue(due: string, clock: Clock): RowStatus {
   return { kind: 'due', days, date };
 }
 
+function snoozeItems(openItems: TodoItem[]): SnoozeItem[] {
+  return openItems.map((item) => ({ uid: item.uid, due: item.due ?? null }));
+}
+
 function withinSnoozeWindow(due: string, clock: Clock): boolean {
   return dueInDays(due, clock) <= SNOOZE_WINDOW_DAYS;
 }
@@ -597,7 +612,7 @@ function buildCareTypeRow(
 
   let snooze: CareRow['snooze'] = null;
   if (hasList && due !== null && withinSnoozeWindow(due, clock)) {
-    snooze = { uids, due };
+    snooze = { items: snoozeItems(openItems), due };
   }
 
   // An open item's due date is the plan (a snooze moves it); a problem alone only reddens a row without one
@@ -796,7 +811,7 @@ export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
       intervalDays: null,
       texts: [],
       done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false },
-      snooze: withinSnoozeWindow(due, clock) ? { uids, due } : null,
+      snooze: withinSnoozeWindow(due, clock) ? { items: snoozeItems(group.open), due } : null,
       progress: null,
       reading: null,
       task: { slug: group.slug, summary: summaryOf(group.open, due), plants: group.plants },

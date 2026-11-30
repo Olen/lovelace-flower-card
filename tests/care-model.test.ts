@@ -213,7 +213,7 @@ describe('buildCareRows water', () => {
     expect(water.status).toEqual({ kind: 'due_today' });
     expect(water.alert).toBe(true);
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid', sensor: false });
-    expect(water.snooze).toEqual({ uids: ['uid-water'], due: '2026-11-23' });
+    expect(water.snooze).toEqual({ items: [{ uid: 'uid-water', due: null }], due: '2026-11-23' });
   });
 
   it('an undated item among dated ones makes the row due now, unless one is already overdue', () => {
@@ -222,7 +222,7 @@ describe('buildCareRows water', () => {
     const water = row(buildCareRows(input({ care, items: mixed }), clock), 'water');
     expect(water.status).toEqual({ kind: 'due_today' });
     expect(water.done).toEqual({ uids: ['undated', 'later'], emphasis: 'solid', sensor: false });
-    expect(water.snooze).toEqual({ uids: ['undated', 'later'], due: '2026-11-23' });
+    expect(water.snooze).toEqual({ items: [{ uid: 'undated', due: null }, { uid: 'later', due: '2026-11-30' }], due: '2026-11-23' });
 
     const overdue = [item('water', { uid: 'undated' }), item('water', { uid: 'late', due: '2026-11-20' })];
     expect(row(buildCareRows(input({ care, items: overdue }), clock), 'water').status).toEqual({ kind: 'overdue', days: 3 });
@@ -404,7 +404,7 @@ describe('last done', () => {
     const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), clock), 'water');
     expect(water.status).toEqual({ kind: 'due_today' });
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid', sensor: false });
-    expect(water.snooze).toEqual({ uids: ['uid-water'], due: '2026-11-23' });
+    expect(water.snooze).toEqual({ items: [{ uid: 'uid-water', due: null }], due: '2026-11-23' });
   });
 
   it('uses the newest completed item', () => {
@@ -458,7 +458,7 @@ describe('progress and snooze on rows', () => {
     const rows = buildCareRows(input({ care: careInfo({ water: mode }), items: [item('water', { due })] }), clock);
     const snooze = row(rows, 'water').snooze;
     if (expectSet) {
-      expect(snooze).toEqual({ uids: ['uid-water'], due });
+      expect(snooze).toEqual({ items: [{ uid: 'uid-water', due }], due });
     } else {
       expect(snooze).toBeNull();
     }
@@ -930,7 +930,7 @@ describe('buildTaskRows', () => {
       intervalDays: null,
       texts: [],
       done: { uids: ['r1'], emphasis: 'solid', sensor: false },
-      snooze: { uids: ['r1'], due: today },
+      snooze: { items: [{ uid: 'r1', due: today }], due: today },
       progress: null,
       reading: null,
       task: { slug: 'fill_reservoir', summary: 'Fill reservoir', plants: [PLANT] },
@@ -948,14 +948,14 @@ describe('buildTaskRows', () => {
     const [undated] = buildTaskRows(input({ items: [item('task:check')] }), clock);
     expect(undated.status).toEqual({ kind: 'due_today' });
     expect(undated.done?.emphasis).toBe('solid');
-    expect(undated.snooze).toEqual({ uids: ['uid-task:check'], due: '2026-11-23' });
+    expect(undated.snooze).toEqual({ items: [{ uid: 'uid-task:check', due: null }], due: '2026-11-23' });
   });
 
   it('treats a task with an undated item among dated ones as due now', () => {
     const items = [item('task:check', { uid: 'c1' }), item('task:check', { uid: 'c2', due: '2026-11-30' })];
     const [mixed] = buildTaskRows(input({ items }), clock);
     expect(mixed.status).toEqual({ kind: 'due_today' });
-    expect(mixed.snooze).toEqual({ uids: ['c1', 'c2'], due: '2026-11-23' });
+    expect(mixed.snooze).toEqual({ items: [{ uid: 'c1', due: null }, { uid: 'c2', due: '2026-11-30' }], due: '2026-11-23' });
   });
 
   it('leaves out other plants, completed tasks and built-in items, and needs a list', () => {
