@@ -38,9 +38,25 @@ export const careButtonStyle = css`
 }
 .care-snooze-menu {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 4px;
   margin-top: 4px;
+}
+.care-snooze-date {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+}
+.care-snooze-date input {
+  font: inherit;
+  font-size: 0.9em;
+  padding: 2px 6px;
+  color: var(--primary-text-color);
+  background: var(--card-background-color);
+  border: 1px solid var(--divider-color);
+  border-radius: 8px;
 }
 `;
 
@@ -188,5 +204,17 @@ export const careStyle = css`
   grid-column: 1 / -1;
   padding: 8px 4px;
   color: var(--secondary-text-color);
+}
+.care-all-good {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 0;
+  color: var(--secondary-text-color);
+}
+.care-all-good ha-icon {
+  --mdc-icon-size: 18px;
+  color: var(--success-color, #43a047);
 }
 `;

@@ -6,6 +6,7 @@ import {
   applyFilter,
   AgendaTask,
   bulkWaterTasks,
+  completedTodayEntries,
   dueGroup,
   groupByArea,
   groupByDue,
@@ -263,5 +264,20 @@ describe('applyFilter', () => {
     const basilOnly = [tasks[0]];
     expect(applyFilter(basilOnly, { area: 'kontor', care: 'fertilize' }, true).map((t) => t.name)).toEqual(['basil']);
     expect(applyFilter(tasks, { area: 'kontor', care: null }, false).map((t) => t.name)).toEqual(['basil', 'pilea']);
+  });
+});
+
+describe('completedTodayEntries', () => {
+  const cistern = { uid: 'c1', key: 'task:fill_cistern' as const, summary: 'Fill cistern' };
+  const plants = [
+    { plant: 'plant.basil', name: 'Basilikum', completed: [cistern, { uid: 'w1', key: 'water' as const, summary: 'Water Basilikum' }] },
+    { plant: 'plant.chili', name: 'Chili', completed: [cistern, { uid: 'f1', key: 'fertilize' as const, summary: 'Fertilize Chili' }] },
+  ];
+
+  it('lists a shared task once with every plant, and follows show_care and show_tasks', () => {
+    const all = completedTodayEntries(plants, agendaCareTypes(undefined), true);
+    expect(all.map((entry) => `${entry.names.join('+')}:${entry.key}`)).toEqual(['Basilikum+Chili:task:fill_cistern', 'Basilikum:water', 'Chili:fertilize']);
+    const narrowed = completedTodayEntries(plants, agendaCareTypes(['care_watering']), false);
+    expect(narrowed.map((entry) => entry.uid)).toEqual(['w1']);
   });
 });
