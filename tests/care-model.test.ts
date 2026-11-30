@@ -6,6 +6,7 @@ import {
   taskMarkerOf,
   careDatesFromStates,
   careOfItem,
+  completedToday,
   CareInfo,
   CareMode,
   CareRow,
@@ -21,6 +22,7 @@ import {
   careHeaderDisplayType,
   msUntilMidnight,
   nextCareRows,
+  nothingDue,
   predictionDays,
   progressFraction,
   readingsFromPlantInfo,
@@ -1044,5 +1046,33 @@ describe('buildTaskRows', () => {
     const [task] = buildTaskRows(input({ items: [item('task:fill', { due: '2026-11-21' })] }), clock);
     const water = { ...task, key: 'water' as const, task: undefined, status: { kind: 'due_today' as const } };
     expect(nextCareRows([water, task], clock).map((r) => r.key)).toEqual(['task:fill', 'water']);
+  });
+});
+
+describe('completedToday', () => {
+  it('takes the plant\'s items completed today in Home Assistant\'s zone', () => {
+    const items = [
+      // 23:30 UTC on the 22nd is already the 23rd in Oslo
+      item('water', { uid: 'w', status: 'completed', completed: '2026-11-22T23:30:00Z' }),
+      item('fertilize', { uid: 'f', status: 'completed', completed: '2026-11-22T22:30:00Z' }),
+      item('prune', { uid: 'p', status: 'completed' }),
+      item('repot', { uid: 'r', status: 'needs_action' }),
+      { uid: 't', summary: 'Fill cistern', status: 'completed', completed: '2026-11-23T08:00:00Z', description: `${PLANT}${SEP}task:fill_cistern` } as TodoItem,
+      { uid: 'o', summary: 'Water other', status: 'completed', completed: '2026-11-23T08:00:00Z', description: `plant.other${SEP}water` } as TodoItem,
+    ];
+    expect(completedToday(input({ items }), clock)).toEqual([
+      { uid: 'w', key: 'water', summary: 'Do water' },
+      { uid: 't', key: 'task:fill_cistern', summary: 'Fill cistern' },
+    ]);
+  });
+});
+
+describe('nothingDue', () => {
+  it('holds while every row is merely scheduled, not while a problem is snoozed', () => {
+    const care = careInfo({ water: 'interval', fertilize: 'interval' });
+    const scheduled = buildCareRows(input({ care, items: [item('water', { due: '2026-11-30' })] }), clock);
+    expect(nothingDue(scheduled)).toBe(true);
+    const snoozed = buildCareRows(input({ care, attributes: problems('moisture'), items: [item('water', { due: '2026-11-30' })] }), clock);
+    expect(nothingDue(snoozed)).toBe(false);
   });
 });

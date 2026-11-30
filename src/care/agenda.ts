@@ -1,4 +1,4 @@
-import { CARE_TYPES, CareRow, CareType, Clock, daysUntilCare, isTaskKey, rowKeysFromShowCare } from './model';
+import { AnyRowKey, CARE_TYPES, CompletedCare, CareRow, CareType, Clock, daysUntilCare, isTaskKey, rowKeysFromShowCare } from './model';
 
 export interface RegistryEntity {
   area_id?: string | null;
@@ -313,4 +313,39 @@ export function applyFilter(tasks: AgendaTask[], filter: AgendaFilter, enabled: 
     }
     return true;
   });
+}
+
+export interface PlantCompleted {
+  plant: string;
+  name: string;
+  completed: CompletedCare[];
+}
+
+/** One item completed today; a custom task shared by several plants is one item with every plant's name. */
+export interface CompletedEntry {
+  uid: string;
+  key: AnyRowKey;
+  summary: string;
+  plant: string;
+  names: string[];
+}
+
+/** The items completed today that the agenda's config shows, in plant order, each listed once. */
+export function completedTodayEntries(plants: PlantCompleted[], careTypes: Set<CareType>, showTasks: boolean): CompletedEntry[] {
+  const entries = new Map<string, CompletedEntry>();
+  for (const plant of plants) {
+    for (const item of plant.completed) {
+      const wanted = isTaskKey(item.key) ? showTasks : careTypes.has(item.key as CareType);
+      if (!wanted) {
+        continue;
+      }
+      const entry = entries.get(item.uid);
+      if (entry === undefined) {
+        entries.set(item.uid, { uid: item.uid, key: item.key, summary: item.summary, plant: plant.plant, names: [plant.name] });
+      } else {
+        entry.names.push(plant.name);
+      }
+    }
+  }
+  return [...entries.values()];
 }

@@ -301,7 +301,7 @@ The part after `task:` names the task (its name in lowercase, with `_` for space
 
 ### Red rows
 
-A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. Rows stay red when they are folded.
+A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. Rows stay red when they are folded. When no row is red or yellow, a small *All good* line at the top says so.
 
 ### Wide cards
 
@@ -341,6 +341,8 @@ area: stue        # leave out for the whole home
 Each row shows the plant, the task and when it is due. Tap the plant to open it. The rows behave as on the [flower care card](#-flower-care-card): a **Done** button for tasks on a schedule (outlined and asking first when not due yet), an outlined one that always asks for tasks the sensor closes by itself, the ⏰ snooze button when the task is due within two days, and a red background when a task is due, overdue, or the plant has a problem. A predicted watering is shown in italics and has no button: it is not a task, but it puts the week's watering in one list.
 
 An [extra task](#extra-tasks) that belongs to several plants is listed once, with all their names, under the first plant's room.
+
+Tasks ticked off today fold into a **Completed today (N)** line at the bottom, so a tick does not just vanish. Lists that keep no completion time (only Local To-do, CalDAV, Google Tasks and iCloud keep one) do not show it.
 
 When two or more plants on a watering schedule are due, a **Water all** button completes them in one go. With `group_by: area` the button is in each room's heading, for that room's plants.
 
