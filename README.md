@@ -8,6 +8,9 @@ A Lovelace card for displaying plant data from the [Plant Monitor](https://githu
 > [!IMPORTANT]
 > This card requires the [Plant Monitor](https://github.com/Olen/homeassistant-plant) custom integration. It is **not** compatible with the built-in plant integration.
 
+> [!CAUTION]
+> **From version 2026.12, the card requires Home Assistant 2026.8 or newer**, in step with Plant Monitor 2026.12. Version 2026.11.4 is the last release for older Home Assistant versions.
+
 ---
 
 ## 📑 Table of Contents
@@ -19,6 +22,8 @@ A Lovelace card for displaying plant data from the [Plant Monitor](https://githu
   - [📊 Show Bars](#-show-bars)
   - [📏 Extra Bars](#-extra-bars)
   - [🌿 Care Info](#-care-info)
+  - [🪴 Flower Care Card](#-flower-care-card)
+  - [🗓️ Flower Care Agenda](#️-flower-care-agenda)
   - [🔋 Battery Sensor](#-battery-sensor)
   - [🏷️ Extra Badges](#️-extra-badges)
   - [🔍 Image Lightbox](#-image-lightbox)
@@ -78,6 +83,7 @@ entity: plant.my_plant
 | `battery_sensor` | string | — | Entity ID of a battery sensor |
 | `show_bars` | list | All | Measurement bars to show |
 | `show_care` | list | — | Care guidance text boxes to show ([details](#-care-info)) |
+| `show_next_care` | boolean | `false` | One line under the bars with the two most urgent care tasks and their **Done** buttons, as on the [Flower Care Card](#-flower-care-card). Needs Plant Monitor 2026.12 or newer |
 | `hide_species` | boolean | `false` | Hide the species name |
 | `hide_image` | boolean | `false` | Hide the plant image |
 | `extra_badges` | list | — | Additional icons ([details](EXTRA_BADGES.md)) |
@@ -217,6 +223,126 @@ Available fields: `care_watering`, `care_sunlight`, `care_soil`, `care_pruning`,
 Each selected field renders as a labeled text box — and only when the plant actually has that care attribute, so missing or empty fields are skipped automatically.
 
 > **Note:** Care text comes from [OpenPlantbook](https://open.plantbook.io/) via the [plant integration](https://github.com/Olen/homeassistant-plant). Existing plants need a **species refresh** before the `care_*` attributes appear (newly added plants get them automatically). You can confirm the data on your `plant.…` entity under **Developer Tools → States**.
+
+---
+
+## 🪴 Flower Care Card
+
+The flower card shows how your plant is doing right now. The **flower care card** shows what it needs from you: what to do, when, and how. Use them side by side.
+
+It comes with the flower card. If the flower card works, the flower care card is already installed.
+
+```yaml
+type: custom:flower-care-card
+entity: plant.monstera
+display_type: full   # or compact
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `entity` | *(required)* | A `plant.…` entity |
+| `display_type` | `full` | `full` shows every row unfolded; `folded` keeps the normal header but folds the rows, so the card fits next to a flower card; `compact` uses the small header and folds the rows (tap a row to unfold it) |
+| `name` | Entity name | As on the flower card, see [Custom Name](#custom-name) |
+| `battery_sensor` | — | As on the flower card, see [Battery Sensor](#-battery-sensor) |
+| `extra_badges` | — | As on the flower card, see [Extra Badges](#️-extra-badges) |
+| `show_care` | *(all)* | Which care areas to show: `care_watering`, `care_fertilization`, `care_repotting`, `care_pruning`, `care_sunlight`, `care_soil`. Omitted = all. The rows keep their order whatever order you list them in |
+| `hide_species` | `false` | As on the flower card, see [Hide Species / Image](#hide-species--image) |
+| `hide_image` | `false` | As on the flower card, see [Hide Species / Image](#hide-species--image) |
+| `show_tasks` | `true` | Show [extra tasks](#extra-tasks) from the to-do list |
+
+> **Note:** The card needs [Plant Monitor](https://github.com/Olen/homeassistant-plant) **2026.12 or newer**. With an older version it only shows the care advice. Task-related parts (due dates, the **Done** button, red rows for due tasks) appear only when the plant has a to-do list. Choose one under **Settings → Devices & Services → Plant Monitor → *your plant* → Configure → Care tasks**.
+
+### What the card shows
+
+The header is the same as on the flower card. Below it is one row per care area:
+
+| Row | Shows |
+|-----|-------|
+| 💧 **Water** | When the soil is expected to be dry at the current rate (if the plant has a moisture sensor), the moisture reading, when it was last watered, and the watering advice |
+| 🧪 **Fertilize** | The conductivity reading, when it was last fertilized, and the fertilizing advice |
+| 🪴 **Repot** | When it was last repotted, and when it is next due on a schedule |
+| ✂️ **Prune** | The pruning advice, and when it is next due on a schedule |
+| ☀️ **Light** | The light advice. Red when the plant has a light problem (illuminance or DLI) |
+| 🪨 **Soil** | The soil advice |
+
+The advice comes from [OpenPlantbook](https://open.plantbook.io/) and is shown as written; OpenPlantbook only provides it in English. A row with nothing to say is left out.
+
+### Sensor or schedule
+
+How a task row behaves depends on how the plant is set up. You choose with the plant's **"Use … as problem trigger"** checkboxes and the intervals under **Care tasks**. The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks-preview) explains the details.
+
+- **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. The task closes by itself when the sensor sees that you watered or fertilized. The **Done** button is always outlined here and asks first ("The sensor has not seen a watering. Mark as done anyway?"), for the times the sensor missed it.
+- **On a schedule** (checkbox unchecked, interval set): the row shows when the next task is due, with a bar running from the last time it was done to the due date, and a **Done** button.
+  - A **solid** button means the task is due or overdue. Press it when you have done the job.
+  - An **outlined** button means it is not due yet. Pressing it asks first, so a stray tap doesn't log a job you haven't done.
+- **Nothing** (checkbox unchecked, interval 0): the row only shows the advice.
+
+A watering or fertilizing the plant notices by itself ticks the task off too, whichever way you set it up.
+
+A task without a due date counts as due now: the plant always dates its own tasks, so an undated one was added by hand, and the card takes it as something to do today. The same goes for [extra tasks](#extra-tasks).
+
+### Snooze
+
+A row with an open task has a ⏰ button. The button appears when the task is due within two days or overdue. It moves the task's due date by 1 day, 3 days or 1 week, counted from today if the task is overdue. Nothing else changes: the task stays in your to-do list with the new date.
+
+### Extra tasks
+
+Water, Fertilize, Repot and Prune are built in: the plant handles them. You can add your own tasks to the plant's to-do list too, such as "Fill reservoir" or "Wipe the leaves", by hand or from an automation. The card shows each open one as a row under the care rows, titled with the item's own name, with **Done**, snooze and red rows working as for the built-in tasks.
+
+A task belongs to a plant through a line in the item's description:
+
+```
+plant.monstera · task:fill_reservoir
+```
+
+The part after `task:` names the task (its name in lowercase, with `_` for spaces) and lets an automation find it again; the item's summary is what the card shows. An item can belong to several plants, with one such line per plant: one cistern task for all the pots it waters. A task can share a name with a built-in type, so `water` (from the sensor) and `task:water` (a timed one) can both exist.
+
+### Red rows
+
+A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. Rows stay red when they are folded.
+
+### Wide cards
+
+The card arranges itself by its own width. When there is room, the rows are shown in two columns, in pairs: Water next to Fertilize, Repot next to Prune, and Light next to Soil. This works the same in Sections, Masonry and Panel views. In a Sections view the card takes the full section width (12 columns) by default, which is where the rows become readable; whether that gives two columns depends on the section's width.
+
+### Without a to-do list
+
+The card still shows the predicted watering, the readings, when things were last done (as far as the plant has noticed), and the advice. There are no due dates, no **Done** buttons and no red rows for tasks, and a short note at the bottom tells you where to add a list.
+
+---
+
+## 🗓️ Flower Care Agenda
+
+The **flower care agenda** lists the care tasks of all your plants in one card, soonest first: what needs doing today, this week, and in which room. Like the flower care card, it comes with the flower card.
+
+```yaml
+type: custom:flower-care-agenda
+area: stue        # leave out for the whole home
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `title` | The area or floor name, or "Plants" | Card title |
+| `area` | — | Only plants in this area. A plant's area is its own, or else its device's |
+| `floor` | — | Only plants on this floor |
+| `label` | — | Only plants with this label |
+| `exclude_label` | — | Leave out plants with this label |
+| `group_by` | `due` | `due`: Overdue, Today, Tomorrow, This week. `area`: one block per room |
+| `days` | `7` | How far ahead to list tasks. Later tasks fold into "N more later" |
+| `show_care` | *(all)* | Which tasks to list: `care_watering`, `care_fertilization`, `care_repotting`, `care_pruning` |
+| `show_predictions` | `true` | List the predicted watering of plants with a moisture sensor |
+| `show_tasks` | `true` | List [extra tasks](#extra-tasks) from the plants' to-do lists |
+| `show_filters` | `false` | Chips under the title to filter by room and by type of task |
+
+> **Note:** Like the flower care card, the agenda needs [Plant Monitor](https://github.com/Olen/homeassistant-plant) **2026.12 or newer**.
+
+Each row shows the plant, the task and when it is due. Tap the plant to open it. The rows behave as on the [flower care card](#-flower-care-card): a **Done** button for tasks on a schedule (outlined and asking first when not due yet), an outlined one that always asks for tasks the sensor closes by itself, the ⏰ snooze button when the task is due within two days, and a red background when a task is due, overdue, or the plant has a problem. A predicted watering is shown in italics and has no button: it is not a task, but it puts the week's watering in one list.
+
+An [extra task](#extra-tasks) that belongs to several plants is listed once, with all their names, under the first plant's room.
+
+When two or more plants on a watering schedule are due, a **Water all** button completes them in one go. With `group_by: area` the button is in each room's heading, for that room's plants.
+
+In a Sections view the card is 12 columns wide by default; from about 620 px it shows the tasks in two columns.
 
 ---
 
