@@ -343,7 +343,7 @@ export const renderExtraBadge = (card: BadgeHost, badge: ExtraBadge) => {
     } else {
         // Handle state display
         tooltipLabel = friendlyName;
-        displayValue = isBinarySensor ? state : card._hass.formatEntityState(entity);
+        displayValue = card._hass.formatEntityState(entity);
     }
 
     // Build tooltip text

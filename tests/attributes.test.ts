@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from 'lit';
-import { batteryLevel, formatLimit, getChunkedDisplayed, isPpfdUnit, renderAttribute } from '../src/utils/attributes';
+import { BadgeHost, batteryLevel, formatLimit, getChunkedDisplayed, isPpfdUnit, renderAttribute, renderExtraBadge } from '../src/utils/attributes';
 import FlowerCard from '../src/flower-card';
 import { DisplayedAttribute, DisplayedAttributes, ExtraBadge } from '../src/types/flower-card-types';
 
@@ -647,5 +647,21 @@ describe('renderAttribute limits', () => {
     expect(container.querySelector('.limits .min')?.textContent).toBe('600');
     expect(container.querySelector('.limits .max')?.textContent).toBe('20,000');
     expect(container.querySelector('.attribute')?.classList.contains('has-limits')).toBe(true);
+  });
+});
+
+describe('renderExtraBadge state text', () => {
+  it('shows a binary sensor in HA\'s words, not its raw state', () => {
+    const window_open = { entity_id: 'binary_sensor.window', state: 'on', attributes: { device_class: 'window' } };
+    const host = {
+      _hass: {
+        states: { 'binary_sensor.window': window_open },
+        entities: {},
+        formatEntityState: () => 'Open',
+      },
+    } as unknown as BadgeHost;
+    const container = document.createElement('div');
+    render(renderExtraBadge(host, { entity: 'binary_sensor.window', show_state: true }), container);
+    expect(container.querySelector('.badge-text')?.textContent).toBe('Open');
   });
 });
