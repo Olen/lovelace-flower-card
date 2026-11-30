@@ -376,7 +376,7 @@ export default class FlowerCareCard extends LitElement {
             this._imageDialogOpen = false;
             return html`
                 <hui-warning>
-                Entity not available: ${this.config.entity}
+                ${this._hass.localize('ui.panel.lovelace.warning.entity_not_found', { entity: this.config.entity })}
                 </hui-warning>
               `;
         }
