@@ -21,19 +21,24 @@ import {
 } from './care/model';
 import { CARE_DISPLAY_TYPES, EntitySuggestion, ExtraBadge, FlowerCareCardConfig, HomeAssistantEntity } from './types/flower-card-types';
 import { computeCareDialogState, renderBattery, renderCareDialog, renderExtraBadges } from './utils/attributes';
-import { CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
+import { CARE_CARD_DOCUMENTATION_URL, CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
 import { getHassLanguage, localize, localizeWith } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
-import { entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
+import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
+
+/** Checks the options; a config without an entity still passes, so the editor can pick one. */
+export function assertCareCardOptions(config: Partial<FlowerCareCardConfig>): void {
+    rowKeysFromShowCare(config.show_care);
+    if (config.display_type !== undefined && !CARE_DISPLAY_TYPES.includes(config.display_type)) {
+        throw new Error(`Unknown display_type "${config.display_type}"; use one of: ${CARE_DISPLAY_TYPES.join(', ')}`);
+    }
+}
 
 export function validateCareCardConfig(config: Partial<FlowerCareCardConfig>): FlowerCareCardConfig {
     if (!config.entity) {
         throw new Error("You need to define an entity");
     }
-    rowKeysFromShowCare(config.show_care);
-    if (config.display_type !== undefined && !CARE_DISPLAY_TYPES.includes(config.display_type)) {
-        throw new Error(`Unknown display_type "${config.display_type}"; use one of: ${CARE_DISPLAY_TYPES.join(', ')}`);
-    }
+    assertCareCardOptions(config);
     return config as FlowerCareCardConfig;
 }
 
@@ -42,9 +47,9 @@ export const getCareCardEntitySuggestion = (hass: HomeAssistant, entityId: strin
         return null;
     }
     return [
-        { label: 'Full', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'full' } },
-        { label: 'Folded', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'folded' } },
-        { label: 'Compact', config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'compact' } },
+        { label: localize(hass, 'settings_full'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'full' } },
+        { label: localize(hass, 'settings_folded'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'folded' } },
+        { label: localize(hass, 'settings_compact'), config: { type: `custom:${CARE_CARD_NAME}`, entity: entityId, display_type: 'compact' } },
     ];
 };
 
@@ -57,6 +62,7 @@ if (!alreadyListed) {
         name: localize({ language: getConfigFormLanguage() }, 'care_card_name'),
         preview: true,
         description: 'Care tasks for a plant from https://github.com/Olen/homeassistant-plant',
+        documentationURL: CARE_CARD_DOCUMENTATION_URL,
         getEntitySuggestion: getCareCardEntitySuggestion,
     });
 }
@@ -113,6 +119,7 @@ export default class FlowerCareCard extends LitElement {
                     name: "battery_sensor",
                     selector: { entity: { domain: "sensor", device_class: "battery" } }
                 },
+                ...batteryLevelFields(),
                 {
                     type: "expandable",
                     name: "",
@@ -162,18 +169,20 @@ export default class FlowerCareCard extends LitElement {
                     ]
                 }
             ],
-            computeLabel: (schema: { name: string }) => {
+            assertConfig: assertCareCardOptions,
+            // Fields left out (entity, name) get HA's own label in the user's language
+            computeLabel: (schema: { name: string }): string | undefined => {
                 const labels: Record<string, string> = {
-                    entity: localize({ language }, 'settings_entity'),
-                    name: localize({ language }, 'settings_display_name'),
                     display_type: localize({ language }, 'settings_display_type'),
                     battery_sensor: localize({ language }, 'settings_battery_sensor'),
+                    battery_warn_level: localize({ language }, 'settings_battery_warn_level'),
+                    battery_ok_level: localize({ language }, 'settings_battery_ok_level'),
                     show_care: localize({ language }, 'settings_show_care_info'),
                     show_tasks: localize({ language }, 'settings_show_tasks'),
                     hide_species: localize({ language }, 'settings_hide_species'),
                     hide_image: localize({ language }, 'settings_hide_image'),
                 };
-                return labels[schema.name] || schema.name;
+                return labels[schema.name];
             }
         };
     }
@@ -387,16 +396,22 @@ export default class FlowerCareCard extends LitElement {
             </div>`;
     }
 
+    willUpdate(): void {
+        // A plant that is gone takes its open dialogs with it
+        if (this.config && this._hass && !this.stateObj) {
+            this.careTasks.closeDialogs();
+            this._careDialogOpen = false;
+            this._imageDialogOpen = false;
+        }
+    }
+
     render(): HTMLTemplateResult {
         if (!this.config || !this._hass) return html``;
 
         if (!this.stateObj) {
-            this.careTasks.closeDialogs();
-            this._careDialogOpen = false;
-            this._imageDialogOpen = false;
             return html`
                 <hui-warning>
-                Entity not available: ${this.config.entity}
+                ${this._hass.localize('ui.panel.lovelace.warning.entity_not_found', { entity: this.config.entity })}
                 </hui-warning>
               `;
         }

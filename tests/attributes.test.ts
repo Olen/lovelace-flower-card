@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render } from 'lit';
-import { formatLimit, getChunkedDisplayed, isPpfdUnit, renderAttribute } from '../src/utils/attributes';
+import { BadgeHost, batteryLevel, formatLimit, getChunkedDisplayed, isPpfdUnit, renderAttribute, renderExtraBadge } from '../src/utils/attributes';
 import FlowerCard from '../src/flower-card';
 import { DisplayedAttribute, DisplayedAttributes, ExtraBadge } from '../src/types/flower-card-types';
 
@@ -56,66 +56,35 @@ describe('percentage calculation', () => {
   });
 });
 
-describe('battery level determination', () => {
-  // Test the battery level logic used in renderBattery
-  const getBatteryLevel = (state: number) => {
-    const levels = [
-      { threshold: 90, icon: 'mdi:battery', color: 'green' },
-      { threshold: 80, icon: 'mdi:battery-90', color: 'green' },
-      { threshold: 70, icon: 'mdi:battery-80', color: 'green' },
-      { threshold: 60, icon: 'mdi:battery-70', color: 'green' },
-      { threshold: 50, icon: 'mdi:battery-60', color: 'green' },
-      { threshold: 40, icon: 'mdi:battery-50', color: 'green' },
-      { threshold: 30, icon: 'mdi:battery-40', color: 'orange' },
-      { threshold: 20, icon: 'mdi:battery-30', color: 'orange' },
-      { threshold: 10, icon: 'mdi:battery-20', color: 'red' },
-      { threshold: 0, icon: 'mdi:battery-10', color: 'red' },
-      { threshold: -Infinity, icon: 'mdi:battery-alert-variant-outline', color: 'red' },
-    ];
-    return levels.find(({ threshold }) => state > threshold) ||
-      { icon: 'mdi:battery-alert-variant-outline', color: 'red' };
-  };
+describe('batteryLevel', () => {
+  const GOOD = 'var(--success-color, #43a047)';
+  const LOW = 'var(--warning-color, #ffa600)';
+  const EMPTY = 'var(--error-color, #db4437)';
 
-  it('should show full battery for >90%', () => {
-    const { icon, color } = getBatteryLevel(95);
-    expect(icon).toBe('mdi:battery');
-    expect(color).toBe('green');
+  it('shows a full battery above 90%', () => {
+    expect(batteryLevel(95, 20, 40)).toEqual({ icon: 'mdi:battery', color: GOOD });
   });
 
-  it('should show green for 41-90%', () => {
-    expect(getBatteryLevel(85).color).toBe('green');
-    expect(getBatteryLevel(60).color).toBe('green');
-    expect(getBatteryLevel(41).color).toBe('green');
+  it('colours by the warn and ok levels', () => {
+    expect(batteryLevel(40, 20, 40).color).toBe(GOOD);
+    expect(batteryLevel(39, 20, 40).color).toBe(LOW);
+    expect(batteryLevel(20, 20, 40).color).toBe(LOW);
+    expect(batteryLevel(19, 20, 40).color).toBe(EMPTY);
   });
 
-  it('should show orange for 21-40%', () => {
-    expect(getBatteryLevel(35).color).toBe('orange');
-    expect(getBatteryLevel(25).color).toBe('orange');
+  it('follows configured levels', () => {
+    expect(batteryLevel(50, 30, 60).color).toBe(LOW);
+    expect(batteryLevel(25, 30, 60).color).toBe(EMPTY);
   });
 
-  it('should show red for <=20%', () => {
-    expect(getBatteryLevel(15).color).toBe('red');
-    expect(getBatteryLevel(5).color).toBe('red');
+  it('shows the 10% icon at 1%', () => {
+    expect(batteryLevel(1, 20, 40)).toEqual({ icon: 'mdi:battery-10', color: EMPTY });
   });
 
-  it('should handle 0% battery', () => {
-    // 0 is not > 0, so it falls through to the -Infinity threshold
-    const { icon, color } = getBatteryLevel(0);
-    expect(icon).toBe('mdi:battery-alert-variant-outline');
-    expect(color).toBe('red');
-  });
-
-  it('should handle 1% battery', () => {
-    // 1 > 0, so it matches the threshold: 0 level
-    const { icon, color } = getBatteryLevel(1);
-    expect(icon).toBe('mdi:battery-10');
-    expect(color).toBe('red');
-  });
-
-  it('should handle negative values', () => {
-    const { icon, color } = getBatteryLevel(-5);
-    expect(icon).toBe('mdi:battery-alert-variant-outline');
-    expect(color).toBe('red');
+  it('shows the alert icon at 0%, below zero and for a non-numeric state', () => {
+    for (const state of [0, -5, NaN]) {
+      expect(batteryLevel(state, 20, 40)).toEqual({ icon: 'mdi:battery-alert-variant-outline', color: EMPTY });
+    }
   });
 });
 
@@ -704,5 +673,21 @@ describe('renderAttribute keyboard', () => {
     container.querySelector('.attribute')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
     expect(opened).toEqual(['sensor.moisture']);
+  });
+});
+
+describe('renderExtraBadge state text', () => {
+  it('shows a binary sensor in HA\'s words, not its raw state', () => {
+    const window_open = { entity_id: 'binary_sensor.window', state: 'on', attributes: { device_class: 'window' } };
+    const host = {
+      _hass: {
+        states: { 'binary_sensor.window': window_open },
+        entities: {},
+        formatEntityState: () => 'Open',
+      },
+    } as unknown as BadgeHost;
+    const container = document.createElement('div');
+    render(renderExtraBadge(host, { entity: 'binary_sensor.window', show_state: true }), container);
+    expect(container.querySelector('.badge-text')?.textContent).toBe('Open');
   });
 });

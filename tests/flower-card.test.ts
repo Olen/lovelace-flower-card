@@ -110,6 +110,12 @@ describe('FlowerCard logic', () => {
       expect(suggestions!.map((s) => s.label)).toEqual(['Full', 'Compact']);
     });
 
+    it('should name the variants in the user\'s language', () => {
+      const suggestions = getEntitySuggestion({ language: 'de' } as never, 'plant.tomato');
+
+      expect(suggestions!.map((s) => s.label)).toEqual(['Voll', 'Kompakt']);
+    });
+
     it('should target the selected plant entity in every variant', () => {
       const suggestions = getEntitySuggestion(fakeHass, 'plant.basil');
 

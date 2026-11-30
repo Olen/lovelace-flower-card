@@ -1,6 +1,6 @@
 import { css } from 'lit';
 
-/* The header follows HA's own cards (entities, to-do list); rows and buttons follow the flower care card. */
+/* ha-card styles the .card-header itself; rows and buttons follow the flower care card. */
 export const agendaStyle = css`
 :host {
   display: block;
@@ -12,14 +12,6 @@ ha-card {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  color: var(--ha-card-header-color, var(--primary-text-color));
-  font-family: var(--ha-card-header-font-family, inherit);
-  font-size: var(--ha-card-header-font-size, 24px);
-  letter-spacing: -0.012em;
-  line-height: 32px;
-  padding: 24px 16px 16px;
-  margin: 0;
-  font-weight: normal;
 }
 .card-header .name {
   flex: 1;

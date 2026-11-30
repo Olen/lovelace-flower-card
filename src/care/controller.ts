@@ -327,7 +327,7 @@ export class ConfirmDoneDialog {
     }
 
     close(): void {
-        // Also called from render(), where an update request for a closed dialog would loop
+        // Called on every update while the plant is missing; only an open dialog needs a re-render
         if (this.onConfirm === null) {
             return;
         }

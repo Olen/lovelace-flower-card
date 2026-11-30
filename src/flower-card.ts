@@ -12,10 +12,10 @@ import './flower-care-card';
 import './flower-care-agenda';
 import { computeCareDialogState, renderAttributes, renderBattery, renderCareDialog, renderCareInfo, renderExtraBadges } from './utils/attributes';
 import { validateExtraBars } from './utils/extra-bars';
-import { CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
+import { CARD_DOCUMENTATION_URL, CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
 import { getHassLanguage, localize } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
-import { entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
+import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
 
 console.info(
     `%c FLOWER-CARD %c ${packageJson.version}`,
@@ -26,15 +26,14 @@ console.info(
 
 // Suggests flower-card in Home Assistant's card picker when a plant entity is
 // selected (HA 2026.6+). Returns null for any non-plant entity so the card only
-// appears where it makes sense. `hass` is part of HA's API contract but unused
-// here, since the domain is derivable from the entity id alone.
+// appears where it makes sense.
 export const getEntitySuggestion = (hass: HomeAssistant, entityId: string): EntitySuggestion[] | null => {
     if (entityId.split('.')[0] !== 'plant') {
         return null;
     }
     return [
-        { label: 'Full', config: { type: `custom:${CARD_NAME}`, entity: entityId } },
-        { label: 'Compact', config: { type: `custom:${CARD_NAME}`, entity: entityId, display_type: DisplayType.Compact } },
+        { label: localize(hass, 'settings_full'), config: { type: `custom:${CARD_NAME}`, entity: entityId } },
+        { label: localize(hass, 'settings_compact'), config: { type: `custom:${CARD_NAME}`, entity: entityId, display_type: DisplayType.Compact } },
     ];
 };
 
@@ -44,9 +43,10 @@ const alreadyListed = (window as any).customCards.some((card: { type: string }) 
 if (!alreadyListed) {
     (window as any).customCards.push({
         type: CARD_NAME,
-        name: 'Flower card',
+        name: localize({ language: getConfigFormLanguage() }, 'card_name'),
         preview: true,
         description: 'Custom flower card for https://github.com/Olen/homeassistant-plant',
+        documentationURL: CARD_DOCUMENTATION_URL,
         getEntitySuggestion,
     });
 }
@@ -111,6 +111,7 @@ export default class FlowerCard extends LitElement {
                     name: "battery_sensor",
                     selector: { entity: { domain: "sensor", device_class: "battery" } }
                 },
+                ...batteryLevelFields(),
                 {
                     type: "expandable",
                     name: "",
@@ -182,12 +183,14 @@ export default class FlowerCard extends LitElement {
                     ]
                 }
             ],
-            computeLabel: (schema: { name: string }) => {
+            assertConfig: (config: FlowerCardConfig) => validateExtraBars(config.extra_bars),
+            // Fields left out (entity, name) get HA's own label in the user's language
+            computeLabel: (schema: { name: string }): string | undefined => {
                 const labels: Record<string, string> = {
-                    entity: localize({ language }, 'settings_entity'),
-                    name: localize({ language }, 'settings_display_name'),
                     display_type: localize({ language }, 'settings_display_type'),
                     battery_sensor: localize({ language }, 'settings_battery_sensor'),
+                    battery_warn_level: localize({ language }, 'settings_battery_warn_level'),
+                    battery_ok_level: localize({ language }, 'settings_battery_ok_level'),
                     show_bars: localize({ language }, 'settings_show_bars'),
                     show_care: localize({ language }, 'settings_show_care_info'),
                     show_next_care: localize({ language }, 'settings_show_next_care'),
@@ -196,7 +199,7 @@ export default class FlowerCard extends LitElement {
                     hide_units: localize({ language }, 'settings_hide_units'),
                     show_limits: localize({ language }, 'settings_show_limits')
                 };
-                return labels[schema.name] || schema.name;
+                return labels[schema.name];
             }
         };
     }
@@ -277,16 +280,22 @@ export default class FlowerCard extends LitElement {
         return renderImageDialog(this._resolvedImageUrl, displayName, () => this._closeImageDialog());
     }
 
+    willUpdate(): void {
+        // A plant that is gone takes its open dialogs with it
+        if (this.config && this._hass && !this.stateObj) {
+            this._careDialogOpen = false;
+            this._imageDialogOpen = false;
+            this.careTasks?.closeDialogs();
+        }
+    }
+
     render(): HTMLTemplateResult {
         if (!this.config || !this._hass) return html``;
 
         if (!this.stateObj) {
-            this._careDialogOpen = false;
-            this._imageDialogOpen = false;
-            this.careTasks?.closeDialogs();
             return html`
                 <hui-warning>
-                Entity not available: ${this.config.entity}
+                ${this._hass.localize('ui.panel.lovelace.warning.entity_not_found', { entity: this.config.entity })}
                 </hui-warning>
               `;
         }
@@ -364,6 +373,11 @@ export default class FlowerCard extends LitElement {
 
     getCardSize(): number {
         return 5;
+    }
+
+    getGridOptions() {
+        // Below half a section the bars and their values no longer fit
+        return { columns: 12, min_columns: 6, rows: 'auto' };
     }
 
     static get styles(): CSSResult[] {

@@ -158,6 +158,35 @@ export const isPpfdUnit = (unit: string | undefined | null): boolean => {
     return lowerUnit.includes('mol');
 };
 
+const BATTERY_ICONS: { threshold: number; icon: string }[] = [
+    { threshold: 90, icon: "mdi:battery" },
+    { threshold: 80, icon: "mdi:battery-90" },
+    { threshold: 70, icon: "mdi:battery-80" },
+    { threshold: 60, icon: "mdi:battery-70" },
+    { threshold: 50, icon: "mdi:battery-60" },
+    { threshold: 40, icon: "mdi:battery-50" },
+    { threshold: 30, icon: "mdi:battery-40" },
+    { threshold: 20, icon: "mdi:battery-30" },
+    { threshold: 10, icon: "mdi:battery-20" },
+    { threshold: 0, icon: "mdi:battery-10" },
+];
+const BATTERY_EMPTY_ICON = "mdi:battery-alert-variant-outline";
+
+/** The battery badge's icon and theme colour for a charge in percent. */
+export const batteryLevel = (state: number, warnLevel: number, okLevel: number): { icon: string; color: string } => {
+    const level = BATTERY_ICONS.find(({ threshold }) => state > threshold);
+    const icon = level === undefined ? BATTERY_EMPTY_ICON : level.icon;
+    let color: string;
+    if (state >= okLevel) {
+        color = "var(--success-color, #43a047)";
+    } else if (state >= warnLevel) {
+        color = "var(--warning-color, #ffa600)";
+    } else {
+        color = "var(--error-color, #db4437)";
+    }
+    return { icon, color };
+};
+
 export const renderBattery = (card: BadgeHost) => {
     const config = card.config;
     if(!config?.battery_sensor) return html``;
@@ -167,32 +196,7 @@ export const renderBattery = (card: BadgeHost) => {
     if(!battery_sensor) return html``;
 
     const state = parseInt(battery_sensor.state);
-    const warnLevel = config.battery_warn_level ?? 20;
-    const okLevel = config.battery_ok_level ?? 40;
-
-    const getColor = (threshold: number): string => {
-        if (threshold >= okLevel) return "green";
-        if (threshold >= warnLevel) return "orange";
-        return "red";
-    };
-
-    const levels = [
-        { threshold: 90, icon: "mdi:battery" },
-        { threshold: 80, icon: "mdi:battery-90" },
-        { threshold: 70, icon: "mdi:battery-80" },
-        { threshold: 60, icon: "mdi:battery-70" },
-        { threshold: 50, icon: "mdi:battery-60" },
-        { threshold: 40, icon: "mdi:battery-50" },
-        { threshold: 30, icon: "mdi:battery-40" },
-        { threshold: 20, icon: "mdi:battery-30" },
-        { threshold: 10, icon: "mdi:battery-20" },
-        { threshold: 0, icon: "mdi:battery-10" },
-        { threshold: -Infinity, icon: "mdi:battery-alert-variant-outline" },
-    ];
-
-    const level = levels.find(({ threshold }) => state > threshold) || { threshold: -Infinity, icon: "mdi:battery-alert-variant-outline" };
-    const icon = level.icon;
-    const color = getColor(state);
+    const { icon, color } = batteryLevel(state, config.battery_warn_level ?? 20, config.battery_ok_level ?? 40);
 
     const open = () => moreInfo(card, batterySensor);
     return html`
@@ -344,7 +348,7 @@ export const renderExtraBadge = (card: BadgeHost, badge: ExtraBadge) => {
     } else {
         // Handle state display
         tooltipLabel = friendlyName;
-        displayValue = isBinarySensor ? state : card._hass.formatEntityState(entity);
+        displayValue = card._hass.formatEntityState(entity);
     }
 
     // Build tooltip text
