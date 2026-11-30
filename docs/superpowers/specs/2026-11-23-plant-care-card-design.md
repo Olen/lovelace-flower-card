@@ -82,6 +82,10 @@ How the card finds the event entity, the moisture sensor and the prediction for 
 
 The card must update live when items change in the list, including ticks made elsewhere (to-do panel, a CalDAV client). HA's `todo/item/subscribe` websocket command is the obvious mechanism.
 
+All care cards on a page share their data: one `todo/item/subscribe` per list (dropped when the last card showing it disconnects) and one `plant/get_info` per plant, at most once a minute. A subscription that fails (list not ready while HA starts) is tried again on the next `hass` update.
+
+When `plant/get_info` fails, the body says "Could not read care data from Plant Monitor.": alone while no answer has ever arrived, under the last good rows after a later failure. The fetch is tried again a minute later.
+
 ### Tracking mode: the existing trigger checkboxes decide
 
 Plant already has per-plant checkboxes "Use … as problem trigger". They now also mean "I trust this sensor for care":
@@ -133,8 +137,8 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 ### Row extras (Olen: all four)
 
 - **Progress bar on schedule rows:** from last done to due, like the moisture bar on Water. Only in interval mode with both a last-done date and a due date; full and red when overdue.
-- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`) to the later of today and the current due date, plus the chosen days. Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
-- **Midnight refresh:** the card re-renders when the local date changes, so "due tomorrow" becomes "due today" without waiting for a state change.
+- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`; `due_datetime` keeping the time when the item has one) to the later of today and the current due date, plus the chosen days. Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
+- **Midnight refresh:** the card re-renders when the date changes in Home Assistant's time zone (`hass.config.time_zone`), so "due tomorrow" becomes "due today" without waiting for a state change. The same zone decides "today" for due dates, progress and snooze, whatever zone the browser is in (plant reduces dates to its own zone).
 
 ### Red rows
 

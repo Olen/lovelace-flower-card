@@ -3,8 +3,8 @@ import { property, state } from 'lit/decorators.js';
 import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, nextCareStyle } from './care/styles';
-import { careRowIcon, careRowTitle, CareTasksController } from './care/controller';
-import { alertClasses, CareRow, nextCareRows } from './care/model';
+import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { alertClasses, CareRow, Clock, nextCareRows } from './care/model';
 import { DisplayType, EntitySuggestion, ExtraBadge, FlowerCardConfig, HomeAssistantEntity, PlantInfo } from './types/flower-card-types';
 import * as packageJson from '../package.json';
 import './flower-care-card';
@@ -64,12 +64,13 @@ export default class FlowerCard extends LitElement {
     private previousFetchDate = 0;
     private _lastEntityPicture: string | undefined;
     private _resolvedImageUrl: string | undefined;
-    private careTasks = new CareTasksController(this, 'Flower card');
+    // Only with show_next_care: it subscribes to the plant's to-do list
+    private careTasks: CareTasksController | undefined;
 
     plantinfo: PlantInfo = { result: {} };
     set hass(hass: HomeAssistant) {
         this._hass = hass;
-        this.careTasks.hass = hass;
+        this.careTasks?.update(hass, this.config?.entity);
         this.stateObj = this.config?.entity ? hass.states[this.config.entity] : undefined;
 
         // Check if entity_picture changed and needs resolution
@@ -229,6 +230,20 @@ export default class FlowerCard extends LitElement {
         validateExtraBars(config.extra_bars);
 
         this.config = config;
+        this.syncCareTasks();
+    }
+
+    private syncCareTasks(): void {
+        const wanted = this.config?.show_next_care === true;
+        if (wanted && this.careTasks === undefined) {
+            this.careTasks = new CareTasksController(this, 'Flower card');
+            if (this._hass) {
+                this.careTasks.update(this._hass, this.config?.entity);
+            }
+        } else if (!wanted && this.careTasks !== undefined) {
+            this.careTasks.dispose();
+            this.careTasks = undefined;
+        }
     }
 
     openCareDialog(badge: ExtraBadge): void {
@@ -267,7 +282,7 @@ export default class FlowerCard extends LitElement {
         if (!this.stateObj) {
             this._careDialogOpen = false;
             this._imageDialogOpen = false;
-            this.careTasks.closeDialogs();
+            this.careTasks?.closeDialogs();
             return html`
                 <hui-warning>
                 Entity not available: ${this.config.entity}
@@ -301,34 +316,35 @@ export default class FlowerCard extends LitElement {
             ${this.renderNextCare(stateObj)}
             ${renderCareInfo(this)}
             </ha-card>
-            ${this.careTasks.renderConfirmDialog()}
+            ${this.careTasks === undefined ? nothing : this.careTasks.renderConfirmDialog()}
             ${this._careDialogOpen ? this.renderCareDialog() : html``}
             ${this._imageDialogOpen ? this.renderImageDialog() : html``}
             `;
     }
 
-    private renderNextCareItem(row: CareRow, now: Date): HTMLTemplateResult {
+    private renderNextCareItem(careTasks: CareTasksController, row: CareRow, clock: Clock): HTMLTemplateResult {
         return html`
             <div class="next-care-item ${alertClasses(row)}">
                 <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
-                <span>${careRowTitle(this._hass, row)}: ${this.careTasks.statusText(row, now)}</span>
+                <span>${careRowTitle(this._hass, row)}: ${careTasks.statusText(row, clock)}</span>
                 ${row.done === null ? nothing : html`
-                    <button class="care-button ${row.done.emphasis}" @click="${() => this.careTasks.pressDone(row)}">
+                    <button class="care-button ${row.done.emphasis}" @click="${() => careTasks.pressDone(row)}">
                         ${localize(this._hass, 'care_done')}
                     </button>`}
             </div>`;
     }
 
     private renderNextCare(stateObj: HomeAssistantEntity): HTMLTemplateResult | typeof nothing {
-        if (!this.config?.show_next_care || this.careTasks.care === undefined) {
+        const careTasks = this.careTasks;
+        if (careTasks === undefined || careTasks.care === undefined) {
             return nothing;
         }
-        const now = new Date();
-        const rows = nextCareRows(this.careTasks.rows(stateObj, now), now);
+        const clock = careClock(this._hass);
+        const rows = nextCareRows(careTasks.rows(stateObj, clock), clock);
         if (rows.length === 0) {
             return nothing;
         }
-        return html`<div class="next-care">${rows.map((row) => this.renderNextCareItem(row, now))}</div>`;
+        return html`<div class="next-care">${rows.map((row) => this.renderNextCareItem(careTasks, row, clock))}</div>`;
     }
 
     async get_data(hass: HomeAssistant): Promise<void> {
@@ -337,9 +353,6 @@ export default class FlowerCard extends LitElement {
                 type: "plant/get_info",
                 entity_id: this.config?.entity,
             });
-            if (this.config?.show_next_care) {
-                this.careTasks.setPlantInfo(this.plantinfo.result as unknown as Record<string, unknown>);
-            }
         } catch (err) {
             console.warn(`Flower card: Failed to fetch data for ${this.config?.entity}:`, err);
             if (!this.plantinfo || !this.plantinfo.result || Object.keys(this.plantinfo.result).length === 0) {

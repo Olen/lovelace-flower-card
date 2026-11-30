@@ -41,6 +41,17 @@ export interface DoneAction {
   sensor: boolean;
 }
 
+/** The open items a snooze moves, each from its own due; `due` is the earliest, the one the window was judged by. */
+export interface SnoozeAction {
+  items: SnoozeItem[];
+  due: string | null;
+}
+
+export interface SnoozeItem {
+  uid: string;
+  due: string | null;
+}
+
 export interface TaskInfo {
   slug: string;
   summary: string;
@@ -55,7 +66,7 @@ export interface CareRow {
   intervalDays: number | null;
   texts: string[];
   done: DoneAction | null;
-  snooze: { uids: string[]; due: string | null } | null;
+  snooze: SnoozeAction | null;
   progress: number | null;
   reading: RowReading | null;
   task?: TaskInfo;
@@ -117,13 +128,56 @@ const READING_OF_ROW: Partial<Record<RowKey, ReadingKind>> = {
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const MS_PER_DAY = 86400000;
 
+/** When a card renders, and the time zone whose calendar day counts as "today" (Home Assistant's). */
+export interface Clock {
+  now: Date;
+  timeZone: string;
+}
+
 interface CalendarDate {
   year: number;
   month: number; // 1-12
   day: number;
 }
 
-function parseCalendarDate(value: string): CalendarDate {
+interface WallClock extends CalendarDate {
+  hour: number;
+  minute: number;
+  second: number;
+}
+
+const wallClockFormats = new Map<string, Intl.DateTimeFormat>();
+
+function wallClockFormat(timeZone: string): Intl.DateTimeFormat {
+  let format = wallClockFormats.get(timeZone);
+  if (format === undefined) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: 'numeric',
+      second: 'numeric',
+    });
+    wallClockFormats.set(timeZone, format);
+  }
+  return format;
+}
+
+/** What a clock in the zone shows at the instant. */
+function wallClockIn(instant: Date, timeZone: string): WallClock {
+  const fields: Record<string, number> = {};
+  for (const part of wallClockFormat(timeZone).formatToParts(instant)) {
+    if (part.type !== 'literal') {
+      fields[part.type] = Number(part.value);
+    }
+  }
+  return { year: fields.year, month: fields.month, day: fields.day, hour: fields.hour, minute: fields.minute, second: fields.second };
+}
+
+function parseCalendarDate(value: string, timeZone: string): CalendarDate {
   if (DATE_ONLY.test(value)) {
     const [year, month, day] = value.split('-').map(Number);
     return { year, month, day };
@@ -132,7 +186,7 @@ function parseCalendarDate(value: string): CalendarDate {
   if (isNaN(parsed.getTime())) {
     throw new Error(`Invalid date: ${value}`);
   }
-  return { year: parsed.getFullYear(), month: parsed.getMonth() + 1, day: parsed.getDate() };
+  return wallClockIn(parsed, timeZone);
 }
 
 function isParsableDate(value: string): boolean {
@@ -156,12 +210,44 @@ function calendarDay(date: CalendarDate): number {
   return Math.round(Date.UTC(date.year, date.month - 1, date.day) / MS_PER_DAY);
 }
 
-function todayOf(now: Date): CalendarDate {
-  return { year: now.getFullYear(), month: now.getMonth() + 1, day: now.getDate() };
+function todayOf(clock: Clock): CalendarDate {
+  return wallClockIn(clock.now, clock.timeZone);
+}
+
+function dayOf(value: string, timeZone: string): number {
+  return calendarDay(parseCalendarDate(value, timeZone));
 }
 
 function formatCalendarDay(day: number): string {
   return new Date(day * MS_PER_DAY).toISOString().slice(0, 10);
+}
+
+/** How far the zone's clock is ahead of UTC at the instant, in whole seconds. */
+function zoneOffsetMs(instant: Date, timeZone: string): number {
+  const wall = wallClockIn(instant, timeZone);
+  const asUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/** The instant tomorrow starts in the zone: 00:00, or the first minute after a midnight that summer time skips. */
+export function nextMidnight(clock: Clock): Date {
+  const today = todayOf(clock);
+  const tomorrow = calendarDay(today) + 1;
+  const wallMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
+  const guess = wallMidnight - zoneOffsetMs(new Date(wallMidnight), clock.timeZone);
+  const corrected = wallMidnight - zoneOffsetMs(new Date(guess), clock.timeZone);
+  // The two differ when a DST change falls between them; either may be the one on tomorrow's date
+  const candidates = [guess, corrected].sort((a, b) => a - b).map((ms) => new Date(ms));
+  const onTomorrow = candidates.filter((candidate) => calendarDay(wallClockIn(candidate, clock.timeZone)) === tomorrow);
+  const atMidnight = onTomorrow.find((candidate) => {
+    const wall = wallClockIn(candidate, clock.timeZone);
+    return wall.hour === 0 && wall.minute === 0;
+  });
+  const start = atMidnight ?? onTomorrow[0];
+  if (start === undefined) {
+    throw new Error(`No day after ${clock.now.toISOString()} in ${clock.timeZone}`);
+  }
+  return start;
 }
 
 export function careOfItem(item: TodoItem, plantEntityId: string, separator: string): CareType | null {
@@ -177,41 +263,60 @@ export function careOfItem(item: TodoItem, plantEntityId: string, separator: str
   return null;
 }
 
-export function dueInDays(due: string, now: Date): number {
-  return calendarDay(parseCalendarDate(due)) - calendarDay(todayOf(now));
+export function dueInDays(due: string, clock: Clock): number {
+  return dayOf(due, clock.timeZone) - calendarDay(todayOf(clock));
 }
 
-export function progressFraction(lastDone: string | null, due: string | null, now: Date): number | null {
+export function progressFraction(lastDone: string | null, due: string | null, clock: Clock): number | null {
   if (lastDone === null || due === null) {
     return null;
   }
-  const start = calendarDay(parseCalendarDate(lastDone));
-  const end = calendarDay(parseCalendarDate(due));
-  const today = calendarDay(todayOf(now));
+  const start = dayOf(lastDone, clock.timeZone);
+  const end = dayOf(due, clock.timeZone);
+  const today = calendarDay(todayOf(clock));
   if (today >= end || end <= start) {
     return 1;
   }
   return Math.max(0, (today - start) / (end - start));
 }
 
-export function snoozedDue(currentDue: string | null, days: number, now: Date): string {
-  const today = calendarDay(todayOf(now));
-  const base = currentDue === null ? today : Math.max(today, calendarDay(parseCalendarDate(currentDue)));
+export function snoozedDue(currentDue: string | null, days: number, clock: Clock): string {
+  const today = calendarDay(todayOf(clock));
+  const base = currentDue === null ? today : Math.max(today, dayOf(currentDue, clock.timeZone));
   return formatCalendarDay(base + days);
 }
 
-export function msUntilMidnight(now: Date): number {
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-  return midnight.getTime() - now.getTime();
+/** The instant the zone's clock shows the wall-clock time. */
+function instantOf(wall: WallClock, timeZone: string): Date {
+  const asUtc = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second);
+  const guess = asUtc - zoneOffsetMs(new Date(asUtc), timeZone);
+  return new Date(asUtc - zoneOffsetMs(new Date(guess), timeZone));
 }
 
-export function formatCareDate(value: string, language: string): string {
-  const date = parseCalendarDate(value);
+export type DueUpdate = { due_date: string } | { due_datetime: string };
+
+/** What `todo.update_item` gets after a snooze: a date for a dated item, a datetime keeping the time for a timed one. */
+export function snoozedDueUpdate(currentDue: string | null, days: number, clock: Clock): DueUpdate {
+  const date = snoozedDue(currentDue, days, clock);
+  if (currentDue === null || DATE_ONLY.test(currentDue)) {
+    return { due_date: date };
+  }
+  const [year, month, day] = date.split('-').map(Number);
+  const time = wallClockIn(new Date(currentDue), clock.timeZone);
+  return { due_datetime: instantOf({ ...time, year, month, day }, clock.timeZone).toISOString() };
+}
+
+export function msUntilMidnight(clock: Clock): number {
+  return nextMidnight(clock).getTime() - clock.now.getTime();
+}
+
+export function formatCareDate(value: string, language: string, timeZone: string): string {
+  const date = parseCalendarDate(value, timeZone);
   return new Date(date.year, date.month - 1, date.day).toLocaleDateString(language, { day: 'numeric', month: 'short' });
 }
 
-export function predictionDays(at: string, now: Date): number {
-  return Math.max(0, dueInDays(at, now));
+export function predictionDays(at: string, clock: Clock): number {
+  return Math.max(0, dueInDays(at, clock));
 }
 
 export interface CareDates {
@@ -276,12 +381,12 @@ export interface StatusLabel {
   date?: string;
 }
 
-export function statusLabel(status: RowStatus, now: Date): StatusLabel | null {
+export function statusLabel(status: RowStatus, clock: Clock): StatusLabel | null {
   switch (status.kind) {
     case 'none':
       return null;
     case 'prediction': {
-      const days = predictionDays(status.at, now);
+      const days = predictionDays(status.at, clock);
       if (days === 0) {
         return { key: 'care_status_prediction_today' };
       }
@@ -382,15 +487,15 @@ function newestCompleted(items: TodoItem[]): string | null {
   return newest;
 }
 
-function statusOfDue(due: string, now: Date): RowStatus {
-  const days = dueInDays(due, now);
+function statusOfDue(due: string, clock: Clock): RowStatus {
+  const days = dueInDays(due, clock);
   if (days < 0) {
     return { kind: 'overdue', days: -days };
   }
   if (days === 0) {
     return { kind: 'due_today' };
   }
-  const date = DATE_ONLY.test(due) ? due : formatCalendarDay(calendarDay(parseCalendarDate(due)));
+  const date = DATE_ONLY.test(due) ? due : formatCalendarDay(dayOf(due, clock.timeZone));
   return { kind: 'due', days, date };
 }
 
@@ -409,16 +514,20 @@ export function alertClasses(row: CareRow): string {
   return row.alert === null ? '' : `alert ${row.alert}`;
 }
 
-function withinSnoozeWindow(due: string, now: Date): boolean {
-  return dueInDays(due, now) <= SNOOZE_WINDOW_DAYS;
+function snoozeItems(openItems: TodoItem[]): SnoozeItem[] {
+  return openItems.map((item) => ({ uid: item.uid, due: item.due ?? null }));
+}
+
+function withinSnoozeWindow(due: string, clock: Clock): boolean {
+  return dueInDays(due, clock) <= SNOOZE_WINDOW_DAYS;
 }
 
 /** The earliest due of the open items. Plant always dates its items; an undated one was added by hand and is due today. */
-function earliestDue(openItems: TodoItem[], now: Date): string | null {
+function earliestDue(openItems: TodoItem[], clock: Clock): string | null {
   let earliest: string | null = null;
   for (const item of openItems) {
-    const due = item.due ?? formatCalendarDay(calendarDay(todayOf(now)));
-    if (earliest === null || calendarDay(parseCalendarDate(due)) < calendarDay(parseCalendarDate(earliest))) {
+    const due = item.due ?? formatCalendarDay(calendarDay(todayOf(clock)));
+    if (earliest === null || dayOf(due, clock.timeZone) < dayOf(earliest, clock.timeZone)) {
       earliest = due;
     }
   }
@@ -488,7 +597,7 @@ function buildCareTypeRow(
   key: CareType,
   input: CareRowInput,
   problems: Set<RowKey>,
-  now: Date,
+  clock: Clock,
 ): { row: CareRow; hasOpenItems: boolean } {
   const care = input.care;
   const hasList = care !== null && care.todo_list !== null;
@@ -500,11 +609,11 @@ function buildCareTypeRow(
     : [];
   const openItems = keyItems.filter((item) => item.status === 'needs_action');
   const completedItems = keyItems.filter((item) => item.status === 'completed');
-  const due = earliestDue(openItems, now);
+  const due = earliestDue(openItems, clock);
 
   let status: RowStatus = { kind: 'none' };
   if (due !== null) {
-    status = statusOfDue(due, now);
+    status = statusOfDue(due, clock);
     if (status.kind === 'due' && problems.has(key)) {
       status = { kind: 'snoozed', days: status.days, date: status.date };
     }
@@ -527,8 +636,8 @@ function buildCareTypeRow(
   }
 
   let snooze: CareRow['snooze'] = null;
-  if (hasList && due !== null && withinSnoozeWindow(due, now)) {
-    snooze = { uids, due };
+  if (hasList && due !== null && withinSnoozeWindow(due, clock)) {
+    snooze = { items: snoozeItems(openItems), due };
   }
 
   const row: CareRow = {
@@ -540,7 +649,7 @@ function buildCareTypeRow(
     texts: textsOf(key, input.attributes),
     done,
     snooze,
-    progress: mode === 'interval' ? progressFraction(lastDone, due, now) : null,
+    progress: mode === 'interval' ? progressFraction(lastDone, due, clock) : null,
     reading: rowReading(key, input.readings),
   };
   return { row, hasOpenItems };
@@ -565,12 +674,12 @@ function pruneVisible(row: CareRow, mode: CareMode, hasOpenItem: boolean): boole
   return row.texts.length > 0 || hasOpenItem || mode === 'interval' || row.lastDone !== null;
 }
 
-export function buildCareRows(input: CareRowInput, now: Date): CareRow[] {
+export function buildCareRows(input: CareRowInput, clock: Clock): CareRow[] {
   const problems = problemRows(input.attributes);
   const rows: CareRow[] = [];
 
   for (const key of CARE_TYPES) {
-    const { row, hasOpenItems } = buildCareTypeRow(key, input, problems, now);
+    const { row, hasOpenItems } = buildCareTypeRow(key, input, problems, clock);
     if (key === 'prune') {
       const mode: CareMode = input.care === null ? 'none' : input.care.modes.prune;
       if (!pruneVisible(row, mode, hasOpenItems)) {
@@ -596,7 +705,7 @@ export const NEXT_CARE_LIMIT = 2;
 const CARE_ROW_KEYS = new Set<RowKey>(CARE_TYPES);
 
 /** Days until the row needs doing: negative when overdue, null when it has nothing to do. */
-export function daysUntilCare(row: CareRow, now: Date): number | null {
+export function daysUntilCare(row: CareRow, clock: Clock): number | null {
   switch (row.status.kind) {
     case 'overdue':
       return -row.status.days;
@@ -606,20 +715,20 @@ export function daysUntilCare(row: CareRow, now: Date): number | null {
     case 'snoozed':
       return row.status.days;
     case 'prediction':
-      return predictionDays(row.status.at, now);
+      return predictionDays(row.status.at, clock);
     case 'none':
       return null;
   }
 }
 
 /** The most urgent care tasks, soonest first; rows that are equally urgent keep their order. */
-export function nextCareRows(rows: CareRow[], now: Date): CareRow[] {
+export function nextCareRows(rows: CareRow[], clock: Clock): CareRow[] {
   const candidates: { row: CareRow; days: number }[] = [];
   for (const row of rows) {
     if (!isTaskKey(row.key) && !CARE_ROW_KEYS.has(row.key)) {
       continue;
     }
-    const days = daysUntilCare(row, now);
+    const days = daysUntilCare(row, clock);
     if (days !== null) {
       candidates.push({ row, days });
     }
@@ -709,12 +818,12 @@ function summaryOf(openItems: TodoItem[], due: string | null): string {
 }
 
 /** One row per custom task with open items for this plant, soonest first. */
-export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
+export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
   const rows: CareRow[] = [];
   for (const group of taskGroups(input)) {
     // A group always has open items, so it always has a due
-    const due = earliestDue(group.open, now) as string;
-    const status = statusOfDue(due, now);
+    const due = earliestDue(group.open, clock) as string;
+    const status = statusOfDue(due, clock);
     const overdueOrToday = status.kind === 'overdue' || status.kind === 'due_today';
     const uids = group.open.map((item) => item.uid);
     rows.push({
@@ -725,11 +834,11 @@ export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
       intervalDays: null,
       texts: [],
       done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false },
-      snooze: withinSnoozeWindow(due, now) ? { uids, due } : null,
+      snooze: withinSnoozeWindow(due, clock) ? { items: snoozeItems(group.open), due } : null,
       progress: null,
       reading: null,
       task: { slug: group.slug, summary: summaryOf(group.open, due), plants: group.plants },
     });
   }
-  return rows.sort((a, b) => (daysUntilCare(a, now) ?? 0) - (daysUntilCare(b, now) ?? 0));
+  return rows.sort((a, b) => (daysUntilCare(a, clock) ?? 0) - (daysUntilCare(b, clock) ?? 0));
 }

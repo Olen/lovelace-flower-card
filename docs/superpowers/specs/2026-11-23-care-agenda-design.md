@@ -71,10 +71,10 @@ Unknown values for `group_by` or `show_care`, or a non-positive `days`, are conf
 
 ## Data
 
-- One `plant/get_info` per plant in scope, at most once a minute per plant (care blocks change rarely).
-- One `todo/item/subscribe` per distinct to-do list, shared by all plants on that list; unsubscribed when no plant in scope uses it.
+- One `plant/get_info` per plant in scope, at most once a minute per plant (care blocks change rarely), shared with every other care card showing that plant.
+- One `todo/item/subscribe` per distinct to-do list, shared by all plants on that list and by the other care cards on the page; unsubscribed when the last card drops it. A failed subscription is tried again on the next `hass` update.
 - Last-done and next-watering come from `hass.states` as on the care card. Problems come from the plant's state attributes, live.
-- Re-renders at midnight so "today" moves.
+- Re-renders at midnight in Home Assistant's time zone so "today" moves.
 
 ## Shared with the care card
 

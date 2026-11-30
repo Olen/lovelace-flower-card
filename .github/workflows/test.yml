@@ -36,5 +36,9 @@ jobs:
       - name: "Run tests"
         run: npm run test
 
+      # Dates are judged in Home Assistant's zone, so the runner's own zone must not matter
+      - name: "Run tests in other time zones"
+        run: npm run test:zones
+
       - name: "Build"
         run: npm run build

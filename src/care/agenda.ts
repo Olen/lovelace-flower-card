@@ -1,4 +1,4 @@
-import { CareRow, CareType, daysUntilCare, isTaskKey } from './model';
+import { CareRow, CareType, Clock, daysUntilCare, isTaskKey } from './model';
 
 export interface RegistryEntity {
   area_id?: string | null;
@@ -177,10 +177,10 @@ function compareSharers(a: PlantRow, b: PlantRow): number {
   return a.plant.name.localeCompare(b.plant.name);
 }
 
-function taskOf(sharers: PlantRow[], now: Date): AgendaTask | null {
+function taskOf(sharers: PlantRow[], clock: Clock): AgendaTask | null {
   const ordered = [...sharers].sort(compareSharers);
   const { plant, row } = ordered[0];
-  const days = daysUntilCare(row, now);
+  const days = daysUntilCare(row, clock);
   if (days === null) {
     return null;
   }
@@ -193,7 +193,7 @@ export function agendaTasks(
   careTypes: Set<CareType>,
   showPredictions: boolean,
   showTasks: boolean,
-  now: Date,
+  clock: Clock,
 ): AgendaTask[] {
   const own: PlantRow[] = [];
   const shared = new Map<string, PlantRow[]>();
@@ -216,7 +216,7 @@ export function agendaTasks(
   }
   const tasks: AgendaTask[] = [];
   for (const sharers of [...own.map((single) => [single]), ...shared.values()]) {
-    const task = taskOf(sharers, now);
+    const task = taskOf(sharers, clock);
     if (task !== null) {
       tasks.push(task);
     }

@@ -3,12 +3,13 @@ import { state } from 'lit/decorators.js';
 import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, careStyle } from './care/styles';
-import { careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
 import {
     CareInfo,
     alertClasses,
     CareRow,
     careHeaderDisplayType,
+    Clock,
     formatCareDate,
     initiallyExpanded,
     AnyRowKey,
@@ -29,10 +30,6 @@ const SNOOZE_CHOICES: { days: number; label: string }[] = [
     { days: 3, label: 'care_snooze_3d' },
     { days: 7, label: 'care_snooze_1w' },
 ];
-
-interface PlantCareInfoReply {
-    result: Record<string, unknown>;
-}
 
 export function validateCareCardConfig(config: Partial<FlowerCareCardConfig>): FlowerCareCardConfig {
     if (!config.entity) {
@@ -84,26 +81,19 @@ export default class FlowerCareCard extends LitElement {
     @state() private _careDialogTitle = '';
 
     private stateObj: HomeAssistantEntity | undefined;
-    private previousFetchDate = 0;
     private _lastEntityPicture: string | undefined;
     private _resolvedImageUrl: string | undefined;
     private careTasks = new CareTasksController(this, 'Flower care card');
 
     set hass(hass: HomeAssistant) {
         this._hass = hass;
-        this.careTasks.hass = hass;
+        this.careTasks.update(hass, this.config?.entity);
         this.stateObj = this.config?.entity ? hass.states[this.config.entity] as HomeAssistantEntity : undefined;
 
         const entityPicture = this.stateObj?.attributes.entity_picture;
         if (entityPicture !== this._lastEntityPicture) {
             this._lastEntityPicture = entityPicture;
             this._resolveEntityPicture(hass, entityPicture);
-        }
-
-        // Only fetch once every second at max. HA is flooded with websocket requests
-        if (Date.now() > this.previousFetchDate + 1000) {
-            this.previousFetchDate = Date.now();
-            this.fetchCare(hass);
         }
     }
 
@@ -112,20 +102,6 @@ export default class FlowerCareCard extends LitElement {
             this._resolvedImageUrl = url;
             this.requestUpdate();
         });
-    }
-
-    private async fetchCare(hass: HomeAssistant): Promise<void> {
-        let reply: PlantCareInfoReply;
-        try {
-            reply = await hass.callWS<PlantCareInfoReply>({
-                type: "plant/get_info",
-                entity_id: this.config?.entity,
-            });
-        } catch (err) {
-            console.warn(`Flower care card: Failed to fetch data for ${this.config?.entity}:`, err);
-            return;
-        }
-        this.careTasks.setPlantInfo(reply.result);
     }
 
     static getConfigForm() {
@@ -289,7 +265,7 @@ export default class FlowerCareCard extends LitElement {
         if (row.lastDone === null) {
             parts.push(localize(this._hass, 'care_not_recorded'));
         } else {
-            parts.push(localizeWith(this._hass, 'care_last', { date: formatCareDate(row.lastDone, getHassLanguage(this._hass)) }));
+            parts.push(localizeWith(this._hass, 'care_last', { date: formatCareDate(row.lastDone, getHassLanguage(this._hass), careClock(this._hass).timeZone) }));
         }
         if (row.intervalDays !== null) {
             parts.push(localizeWith(this._hass, 'care_every', { n: row.intervalDays }));
@@ -359,14 +335,14 @@ export default class FlowerCareCard extends LitElement {
             </button>`;
     }
 
-    private renderRow(row: CareRow, now: Date): HTMLTemplateResult {
+    private renderRow(row: CareRow, clock: Clock): HTMLTemplateResult {
         const expanded = this.isUnfolded(row.key);
         return html`
             <div class="care-row care-row-${row.key} ${alertClasses(row)} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
-                    <span class="care-row-status">${this.careTasks.statusText(row, now)}</span>
+                    <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
                     <span class="care-row-actions">
                         ${this.renderSnoozeButton(row)}
                         ${this.renderDoneButton(row)}
@@ -392,21 +368,29 @@ export default class FlowerCareCard extends LitElement {
         return nothing;
     }
 
+    private renderError(): HTMLTemplateResult | typeof nothing {
+        if (!this.careTasks.careError) {
+            return nothing;
+        }
+        return html`<div class="care-hint">${localize(this._hass, 'care_error')}</div>`;
+    }
+
     private renderBody(stateObj: HomeAssistantEntity): HTMLTemplateResult | typeof nothing {
         const care = this.careTasks.care;
         if (care === undefined) {
-            return nothing;
+            return this.renderError();
         }
-        const now = new Date();
-        const allRows = this.careTasks.rows(stateObj, now);
+        const clock = careClock(this._hass);
+        const allRows = this.careTasks.rows(stateObj, clock);
         const shown = rowKeysFromShowCare(this.config?.show_care);
         const showTasks = this.config?.show_tasks ?? true;
         const rows = allRows.filter((row) => (isTaskKey(row.key) ? showTasks : shown.has(row.key)));
         return html`
             <div class="care-body">
                 <div class="care-rows">
-                    ${rows.map((row) => this.renderRow(row, now))}
+                    ${rows.map((row) => this.renderRow(row, clock))}
                     ${this.renderHint(care)}
+                    ${this.renderError()}
                 </div>
             </div>`;
     }

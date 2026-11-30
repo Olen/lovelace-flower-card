@@ -14,9 +14,9 @@ import {
   Registry,
   validateAgendaOptions,
 } from '../src/care/agenda';
-import { CareRow, RowKey } from '../src/care/model';
+import { CareRow, Clock, RowKey } from '../src/care/model';
 
-const now = new Date(2026, 10, 23, 12, 0);
+const clock: Clock = { now: new Date('2026-11-23T12:00:00+01:00'), timeZone: 'Europe/Oslo' };
 
 const registry: Registry = {
   entities: {
@@ -117,7 +117,7 @@ describe('agendaTasks', () => {
       ],
     },
   ];
-  const all = agendaTasks(plants, agendaCareTypes(undefined), true, true, now);
+  const all = agendaTasks(plants, agendaCareTypes(undefined), true, true, clock);
 
   it('merges plants, soonest first, leaving out advice rows and rows with nothing to do', () => {
     expect(all.map((t) => `${t.name}:${t.row.key}:${t.days}`)).toEqual([
@@ -125,11 +125,11 @@ describe('agendaTasks', () => {
     ]);
   });
   it('can hide predictions', () => {
-    const tasks = agendaTasks(plants, agendaCareTypes(undefined), false, true, now);
+    const tasks = agendaTasks(plants, agendaCareTypes(undefined), false, true, clock);
     expect(tasks.map((t) => t.row.key)).toEqual(['fertilize', 'water', 'prune']);
   });
   it('limits care types', () => {
-    const tasks = agendaTasks(plants, agendaCareTypes(['care_watering']), true, true, now);
+    const tasks = agendaTasks(plants, agendaCareTypes(['care_watering']), true, true, clock);
     expect(tasks.map((t) => t.name)).toEqual(['Basilikum', 'Monstera']);
   });
   it('orders equal days by care type, then plant name', () => {
@@ -137,7 +137,7 @@ describe('agendaTasks', () => {
       { plant: 'plant.b', name: 'B', area: null, rows: [row('fertilize', { kind: 'due_today' }), row('water', { kind: 'due_today' })] },
       { plant: 'plant.a', name: 'A', area: null, rows: [row('fertilize', { kind: 'due_today' })] },
     ];
-    const tasks = agendaTasks(same, agendaCareTypes(undefined), true, true, now);
+    const tasks = agendaTasks(same, agendaCareTypes(undefined), true, true, clock);
     expect(tasks.map((t) => `${t.name}:${t.row.key}`)).toEqual(['B:water', 'A:fertilize', 'B:fertilize']);
   });
 });
@@ -212,7 +212,7 @@ describe('custom tasks in the agenda', () => {
   ];
 
   it('lists a task shared by several plants once, with every plant name', () => {
-    const tasks = agendaTasks(plants, agendaCareTypes(undefined), true, true, now);
+    const tasks = agendaTasks(plants, agendaCareTypes(undefined), true, true, clock);
     expect(tasks.map((t) => `${t.names.join('+')}:${t.row.key}`)).toEqual(['Basilikum:water', 'Basilikum+Chili:task:fill_cistern']);
     expect(tasks[1].area).toBe('kjokken');
     expect(agendaSummary(tasks, 7)).toEqual({ todo: 2, overdue: 0 });
@@ -220,7 +220,7 @@ describe('custom tasks in the agenda', () => {
 
   it('leads a shared task with the marker\'s first plant, whatever order the plants come in', () => {
     const reversed = [plants[1], plants[0]];
-    const [, shared] = agendaTasks(reversed, agendaCareTypes(undefined), true, true, now);
+    const [, shared] = agendaTasks(reversed, agendaCareTypes(undefined), true, true, clock);
     expect(shared.names).toEqual(['Basilikum', 'Chili']);
     expect(shared.plant).toBe('plant.basil');
     expect(shared.area).toBe('kjokken');
@@ -234,18 +234,18 @@ describe('custom tasks in the agenda', () => {
       { plant: 'plant.chili', name: 'Chili', area: 'stue', rows: [unordered()] },
       { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [unordered()] },
     ];
-    const [shared] = agendaTasks(byName, agendaCareTypes(undefined), true, true, now);
+    const [shared] = agendaTasks(byName, agendaCareTypes(undefined), true, true, clock);
     expect(shared.names).toEqual(['Basilikum', 'Chili']);
     expect(shared.area).toBe('kjokken');
   });
 
   it('can hide custom tasks, and show_care does not hide them', () => {
-    expect(agendaTasks(plants, agendaCareTypes(undefined), true, false, now).map((t) => t.row.key)).toEqual(['water']);
-    expect(agendaTasks(plants, agendaCareTypes(['care_pruning']), true, true, now).map((t) => t.row.key)).toEqual(['task:fill_cistern']);
+    expect(agendaTasks(plants, agendaCareTypes(undefined), true, false, clock).map((t) => t.row.key)).toEqual(['water']);
+    expect(agendaTasks(plants, agendaCareTypes(['care_pruning']), true, true, clock).map((t) => t.row.key)).toEqual(['task:fill_cistern']);
   });
 
   it('keeps custom tasks out of Water all', () => {
-    const tasks = agendaTasks(plants, agendaCareTypes(undefined), true, true, now);
+    const tasks = agendaTasks(plants, agendaCareTypes(undefined), true, true, clock);
     expect(bulkWaterTasks(tasks).map((t) => t.row.key)).toEqual(['water']);
   });
 });
