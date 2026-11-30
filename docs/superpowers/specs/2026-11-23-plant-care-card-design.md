@@ -137,7 +137,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 ### Row extras (Olen: all four)
 
 - **Progress bar on schedule rows:** from last done to due, like the moisture bar on Water. Only in interval mode with both a last-done date and a due date; full and red when overdue.
-- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`; `due_datetime` keeping the time when the item has one) to the later of today and the current due date, plus the chosen days. A fourth entry, a date field with **Set**, moves it to a picked date from tomorrow on (dormancy over winter); a native `<input type="date">`, since HA's `ha-date-input` is not in the app chunk. Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
+- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`; `due_datetime` keeping the time when the item has one) to the later of today and the current due date, plus the chosen days. A fourth entry, a date field with **Set**, moves it to a picked date from tomorrow on (dormancy over winter); a native `<input type="date">`, since HA's `ha-date-input` is not in the app chunk. Interval rows also get **Skip** in the menu: each open item moves to its own due + the care block's interval, so a skipped task keeps the schedule (a snooze counts from today and the next interval from completion). Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
 - **Midnight refresh:** the card re-renders when the date changes in Home Assistant's time zone (`hass.config.time_zone`), so "due tomorrow" becomes "due today" without waiting for a state change. The same zone decides "today" for due dates, progress and snooze, whatever zone the browser is in (plant reduces dates to its own zone).
 
 ### Red rows
@@ -149,6 +149,8 @@ A row is red when either:
 A problem without an open item (no list, or the plant has not opened one yet) shows "due today", on the care card, the agenda and the flower card's next-care line alike.
 
 An open item with a due date in the future makes the row not red and not "due today" until that date, problem or not: the item's due date is the plan, and a snooze moves it. With a problem for the row it is **yellow** instead (`--warning-color`, the same band as red) and says "snoozed until <date>": the problem is known and put off. Nothing is stored; the card infers it from the problem and the future due date. Without a problem the row looks as before. The sub-line still shows the reading. The agenda (band, and its summary counts a snoozed problem as to do, not overdue) and the next-care line follow the same rule.
+
+When the plant has a list and no shown row is red or yellow, a small "All good" line with a check opens the rows (not after a failed refresh, which may hide something due).
 
 ### Display types
 

@@ -14,11 +14,25 @@ import {
     plantInfoCache,
     PlantInfoListener,
     pressCareDone,
+    skipCareRow,
     snoozeCareRow,
     snoozeCareRowUntil,
     TodoSubscriptions,
 } from './care/controller';
-import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, showCareValueOf } from './care/model';
+import {
+    alertClasses,
+    buildCareRows,
+    buildTaskRows,
+    careDatesFromStates,
+    CARE_TYPES,
+    CareInfo,
+    CareRowInput,
+    CareType,
+    Clock,
+    completedToday,
+    isTaskKey,
+    showCareValueOf,
+} from './care/model';
 import { onActivateKey, renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
@@ -28,6 +42,8 @@ import {
     AgendaGroup,
     AgendaTask,
     bulkWaterTasks,
+    CompletedEntry,
+    completedTodayEntries,
     DEFAULT_DAYS,
     filterChips,
     FilterKind,
@@ -37,6 +53,7 @@ import {
     laterTasks,
     plantArea,
     plantsInScope,
+    PlantCompleted,
     PlantRows,
     Registry,
     validateAgendaOptions,
@@ -73,6 +90,7 @@ export default class FlowerCareAgenda extends LitElement {
     @state() private filterArea: string | null = null;
     @state() private filterCare: FilterKind | null = null;
     @state() private showLater = false;
+    @state() private showCompleted = false;
     @state() private snoozeMenu: string | null = null;
 
     // undefined until plant/get_info has answered; null when plant sends no care block
@@ -302,30 +320,54 @@ export default class FlowerCareAgenda extends LitElement {
         return localize(this._hass, 'agenda_title_default');
     }
 
+    /** What the care model needs for one plant; null until the plant's info has answered. */
+    private careInput(plant: string): CareRowInput | null {
+        const stateObj = this._hass.states[plant];
+        if (!stateObj || !this.careByPlant.has(plant)) {
+            return null;
+        }
+        const care = this.careByPlant.get(plant) ?? null;
+        const list = care?.todo_list ?? null;
+        const dates = careDatesFromStates(care, this._hass.states);
+        return {
+            plantEntityId: plant,
+            attributes: stateObj.attributes,
+            care,
+            items: list === null ? [] : this.todo.items(list),
+            lastDone: dates.lastDone,
+            nextWatering: dates.nextWatering,
+            readings: {},
+        };
+    }
+
     private plantRows(clock: Clock): PlantRows[] {
         const registry = this.registry();
         const result: PlantRows[] = [];
         for (const plant of this.plants) {
-            const stateObj = this._hass.states[plant];
-            if (!stateObj || !this.careByPlant.has(plant)) {
+            const input = this.careInput(plant);
+            if (input === null) {
                 continue;
             }
-            const care = this.careByPlant.get(plant) ?? null;
-            const list = care?.todo_list ?? null;
-            const dates = careDatesFromStates(care, this._hass.states);
-            const input = {
-                plantEntityId: plant,
-                attributes: stateObj.attributes,
-                care,
-                items: list === null ? [] : this.todo.items(list),
-                lastDone: dates.lastDone,
-                nextWatering: dates.nextWatering,
-                readings: {},
-            };
             const rows = [...buildCareRows(input, clock), ...buildTaskRows(input, clock)];
-            result.push({ plant, name: entityDisplayName(this._hass, stateObj), area: plantArea(plant, registry), rows });
+            result.push({ plant, name: this.plantName(plant), area: plantArea(plant, registry), rows });
         }
         return result;
+    }
+
+    private plantsCompletedToday(clock: Clock): PlantCompleted[] {
+        const result: PlantCompleted[] = [];
+        for (const plant of this.plants) {
+            const input = this.careInput(plant);
+            if (input === null) {
+                continue;
+            }
+            result.push({ plant, name: this.plantName(plant), completed: completedToday(input, clock) });
+        }
+        return result;
+    }
+
+    private plantName(plant: string): string {
+        return entityDisplayName(this._hass, this._hass.states[plant]);
     }
 
     private listOf(task: AgendaTask): string {
@@ -354,6 +396,11 @@ export default class FlowerCareAgenda extends LitElement {
 
     private snoozeUntil(task: AgendaTask, date: string): void {
         snoozeCareRowUntil(this._hass, this.listOf(task), task.row, date, CARD_LABEL);
+        this.snoozeMenu = null;
+    }
+
+    private skip(task: AgendaTask): void {
+        skipCareRow(this._hass, this.listOf(task), task.row, CARD_LABEL);
         this.snoozeMenu = null;
     }
 
@@ -410,6 +457,7 @@ export default class FlowerCareAgenda extends LitElement {
                 ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, clock, {
                     snooze: (days) => this.snooze(task, days),
                     snoozeUntil: (date) => this.snoozeUntil(task, date),
+                    skip: () => this.skip(task),
                 })}
             </div>`;
     }
@@ -479,6 +527,34 @@ export default class FlowerCareAgenda extends LitElement {
             </span>`;
     }
 
+    private completedTitle(entry: CompletedEntry): string {
+        if (isTaskKey(entry.key)) {
+            return entry.summary;
+        }
+        return localize(this._hass, `care_row_${entry.key}`);
+    }
+
+    private renderCompleted(entries: CompletedEntry[]): HTMLTemplateResult | typeof nothing {
+        if (entries.length === 0) {
+            return nothing;
+        }
+        return html`
+            <div class="agenda-completed">
+                <div>
+                    <ha-icon .icon="${'mdi:check'}"></ha-icon>
+                    ${localizeWith(this._hass, 'agenda_completed_today', { n: entries.length })} ·
+                    <button @click="${() => { this.showCompleted = !this.showCompleted; }}">
+                        ${localize(this._hass, this.showCompleted ? 'agenda_hide' : 'agenda_show')}
+                    </button>
+                </div>
+                ${this.showCompleted ? entries.map((entry) => html`
+                    <div class="agenda-completed-item">
+                        <ha-icon .icon="${isTaskKey(entry.key) ? TASK_ICON : careRowIcons[entry.key]}"></ha-icon>
+                        <span>${entry.names.join(', ')} · ${this.completedTitle(entry)}</span>
+                    </div>`) : nothing}
+            </div>`;
+    }
+
     render(): HTMLTemplateResult {
         if (!this.config || !this._hass) return html``;
         const clock = careClock(this._hass);
@@ -495,6 +571,11 @@ export default class FlowerCareAgenda extends LitElement {
             ? groupByArea(tasks, horizon, (areaId) => this.areaName(areaId))
             : groupByDue(tasks, horizon);
         const later = laterTasks(tasks, this.horizon());
+        const completed = completedTodayEntries(
+            this.plantsCompletedToday(clock),
+            agendaCareTypes(this.config.show_care),
+            this.config.show_tasks ?? true,
+        );
 
         return html`
             <ha-card>
@@ -518,6 +599,7 @@ export default class FlowerCareAgenda extends LitElement {
                             ${localize(this._hass, this.showLater ? 'agenda_hide' : 'agenda_show')}
                         </button>
                     </div>` : nothing}
+                ${this.renderCompleted(completed)}
             </ha-card>
             ${this.dialog.render(this._hass)}
         `;

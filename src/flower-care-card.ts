@@ -16,6 +16,7 @@ import {
     AnyRowKey,
     isCareType,
     isTaskKey,
+    nothingDue,
     rowKeysFromShowCare,
 } from './care/model';
 import { CARE_DISPLAY_TYPES, EntitySuggestion, ExtraBadge, FlowerCareCardConfig, HomeAssistantEntity } from './types/flower-card-types';
@@ -227,6 +228,11 @@ export default class FlowerCareCard extends LitElement {
         this._snoozeMenuRow = null;
     }
 
+    private skip(row: CareRow): void {
+        this.careTasks.skip(row);
+        this._snoozeMenuRow = null;
+    }
+
     openCareDialog(badge: ExtraBadge): void {
         const { open, fields, title } = computeCareDialogState(badge, getHassLanguage(this._hass));
         this._careDialogFields = fields;
@@ -319,6 +325,7 @@ export default class FlowerCareCard extends LitElement {
                 ${renderSnoozeMenu(this._hass, row, this._snoozeMenuRow === row.key, clock, {
                     snooze: (days) => this.snooze(row, days),
                     snoozeUntil: (date) => this.snoozeUntil(row, date),
+                    skip: () => this.skip(row),
                 })}
                 ${expanded ? html`
                     ${this.renderMoistureBar(row)}
@@ -346,6 +353,18 @@ export default class FlowerCareCard extends LitElement {
         return html`<div class="care-hint">${localize(this._hass, 'care_error')}</div>`;
     }
 
+    private renderAllGood(care: CareInfo | null, rows: CareRow[]): HTMLTemplateResult | typeof nothing {
+        // Without a list nothing is tracked, and a failed refresh may be hiding something due
+        if (care === null || care.todo_list === null || this.careTasks.careError || !nothingDue(rows)) {
+            return nothing;
+        }
+        return html`
+            <div class="care-all-good">
+                <ha-icon .icon="${'mdi:check-circle-outline'}"></ha-icon>
+                <span>${localize(this._hass, 'care_all_good')}</span>
+            </div>`;
+    }
+
     private renderBody(stateObj: HomeAssistantEntity): HTMLTemplateResult | typeof nothing {
         const care = this.careTasks.care;
         if (care === undefined) {
@@ -359,6 +378,7 @@ export default class FlowerCareCard extends LitElement {
         return html`
             <div class="care-body">
                 <div class="care-rows">
+                    ${this.renderAllGood(care, rows)}
                     ${rows.map((row) => this.renderRow(row, clock))}
                     ${this.renderHint(care)}
                     ${this.renderError()}

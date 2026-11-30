@@ -6,6 +6,7 @@ import {
   taskMarkerOf,
   careDatesFromStates,
   careOfItem,
+  completedToday,
   CareInfo,
   CareMode,
   CareRow,
@@ -21,11 +22,14 @@ import {
   careHeaderDisplayType,
   msUntilMidnight,
   nextCareRows,
+  nothingDue,
   predictionDays,
   progressFraction,
   readingsFromPlantInfo,
   rowKeysFromShowCare,
   RowKey,
+  skipInterval,
+  skippedDueUpdate,
   snoozedDue,
   snoozedDueUpdate,
   statusLabel,
@@ -535,6 +539,31 @@ describe('earliestSnoozeDate', () => {
   });
 });
 
+describe('skippedDueUpdate', () => {
+  it('moves one interval on from the old due, also when that is in the past', () => {
+    expect(skippedDueUpdate('2026-11-20', 14, clock)).toEqual({ due_date: '2026-12-04' });
+    expect(skippedDueUpdate('2026-11-20T10:00:00+01:00', 14, clock)).toEqual({ due_datetime: '2026-12-04T09:00:00.000Z' });
+  });
+
+  it('counts from today for an undated item', () => {
+    expect(skippedDueUpdate(null, 14, clock)).toEqual({ due_date: '2026-12-07' });
+  });
+});
+
+describe('skipInterval', () => {
+  it('is the interval on a schedule row and absent on a sensor row', () => {
+    const care = careInfo({ water: 'sensor', fertilize: 'interval' });
+    care.intervals.fertilize = 14;
+    const rows = buildCareRows(input({
+      care,
+      attributes: problems('moisture'),
+      items: [item('water', { due: '2026-11-23' }), item('fertilize', { due: '2026-11-23' })],
+    }), clock);
+    expect(skipInterval(row(rows, 'fertilize'))).toBe(14);
+    expect(skipInterval(row(rows, 'water'))).toBeNull();
+  });
+});
+
 describe('snoozedDueUpdate', () => {
   it('writes a date for a dated or undated item', () => {
     expect(snoozedDueUpdate('2026-11-20', 3, clock)).toEqual({ due_date: '2026-11-26' });
@@ -1017,5 +1046,33 @@ describe('buildTaskRows', () => {
     const [task] = buildTaskRows(input({ items: [item('task:fill', { due: '2026-11-21' })] }), clock);
     const water = { ...task, key: 'water' as const, task: undefined, status: { kind: 'due_today' as const } };
     expect(nextCareRows([water, task], clock).map((r) => r.key)).toEqual(['task:fill', 'water']);
+  });
+});
+
+describe('completedToday', () => {
+  it('takes the plant\'s items completed today in Home Assistant\'s zone', () => {
+    const items = [
+      // 23:30 UTC on the 22nd is already the 23rd in Oslo
+      item('water', { uid: 'w', status: 'completed', completed: '2026-11-22T23:30:00Z' }),
+      item('fertilize', { uid: 'f', status: 'completed', completed: '2026-11-22T22:30:00Z' }),
+      item('prune', { uid: 'p', status: 'completed' }),
+      item('repot', { uid: 'r', status: 'needs_action' }),
+      { uid: 't', summary: 'Fill cistern', status: 'completed', completed: '2026-11-23T08:00:00Z', description: `${PLANT}${SEP}task:fill_cistern` } as TodoItem,
+      { uid: 'o', summary: 'Water other', status: 'completed', completed: '2026-11-23T08:00:00Z', description: `plant.other${SEP}water` } as TodoItem,
+    ];
+    expect(completedToday(input({ items }), clock)).toEqual([
+      { uid: 'w', key: 'water', summary: 'Do water' },
+      { uid: 't', key: 'task:fill_cistern', summary: 'Fill cistern' },
+    ]);
+  });
+});
+
+describe('nothingDue', () => {
+  it('holds while every row is merely scheduled, not while a problem is snoozed', () => {
+    const care = careInfo({ water: 'interval', fertilize: 'interval' });
+    const scheduled = buildCareRows(input({ care, items: [item('water', { due: '2026-11-30' })] }), clock);
+    expect(nothingDue(scheduled)).toBe(true);
+    const snoozed = buildCareRows(input({ care, attributes: problems('moisture'), items: [item('water', { due: '2026-11-30' })] }), clock);
+    expect(nothingDue(snoozed)).toBe(false);
   });
 });

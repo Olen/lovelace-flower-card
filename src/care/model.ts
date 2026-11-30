@@ -335,6 +335,20 @@ export function snoozedDueUpdate(currentDue: string | null, days: number, clock:
   return dueUpdateOn(currentDue, snoozedDue(currentDue, days, clock), clock);
 }
 
+/** Skip keeps the schedule: the item moves one interval on from its old due, not from today. */
+export function skippedDueUpdate(currentDue: string | null, intervalDays: number, clock: Clock): DueUpdate {
+  const base = currentDue === null ? calendarDay(todayOf(clock)) : dayOf(currentDue, clock.timeZone);
+  return dueUpdateOn(currentDue, formatCalendarDay(base + intervalDays), clock);
+}
+
+/** The interval Skip moves the row by; only rows on a schedule have one. */
+export function skipInterval(row: CareRow): number | null {
+  if (row.snooze === null || row.intervalDays === null || row.intervalDays <= 0) {
+    return null;
+  }
+  return row.intervalDays;
+}
+
 /** The earliest date a snooze can pick: tomorrow, as a snooze to today would leave the row red. */
 export function earliestSnoozeDate(clock: Clock): string {
   return formatCalendarDay(calendarDay(todayOf(clock)) + 1);
@@ -870,4 +884,52 @@ export function buildTaskRows(input: CareRowInput, clock: Clock): CareRow[] {
     });
   }
   return rows.sort((a, b) => (daysUntilCare(a, clock) ?? 0) - (daysUntilCare(b, clock) ?? 0));
+}
+
+/** A to-do item of the plant that was completed today in Home Assistant's zone. */
+export interface CompletedCare {
+  uid: string;
+  key: AnyRowKey;
+  summary: string;
+}
+
+function completedKey(item: TodoItem, plantEntityId: string, separator: string): AnyRowKey | null {
+  const careType = careOfItem(item, plantEntityId, separator);
+  if (careType !== null) {
+    return careType;
+  }
+  const marker = taskMarkerOf(item, separator);
+  if (marker !== null && marker.plants.includes(plantEntityId)) {
+    return `${TASK_PREFIX}${marker.slug}`;
+  }
+  return null;
+}
+
+/** The plant's items completed today; lists that keep no completion time give none. */
+export function completedToday(input: CareRowInput, clock: Clock): CompletedCare[] {
+  const care = input.care;
+  if (care === null || care.todo_list === null) {
+    return [];
+  }
+  const today = calendarDay(todayOf(clock));
+  const completed: CompletedCare[] = [];
+  for (const rawItem of input.items) {
+    if (rawItem.status !== 'completed') {
+      continue;
+    }
+    const item = withValidDates(rawItem);
+    if (item.completed === undefined || dayOf(item.completed, clock.timeZone) !== today) {
+      continue;
+    }
+    const key = completedKey(item, input.plantEntityId, care.marker_separator);
+    if (key !== null) {
+      completed.push({ uid: item.uid, key, summary: item.summary });
+    }
+  }
+  return completed;
+}
+
+/** Nothing to do now: no row is due, overdue, a problem, or a snoozed problem. */
+export function nothingDue(rows: CareRow[]): boolean {
+  return rows.every((row) => row.alert === null);
 }

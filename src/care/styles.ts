@@ -206,4 +206,16 @@ export const careStyle = css`
   padding: 8px 4px;
   color: var(--secondary-text-color);
 }
+.care-all-good {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 4px 0;
+  color: var(--secondary-text-color);
+}
+.care-all-good ha-icon {
+  --mdc-icon-size: 18px;
+  color: var(--success-color, #43a047);
+}
 `;
