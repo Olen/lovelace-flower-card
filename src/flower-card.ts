@@ -10,6 +10,7 @@ import * as packageJson from '../package.json';
 import './flower-care-card';
 import './flower-care-agenda';
 import { computeCareDialogState, renderAttributes, renderBattery, renderCareDialog, renderCareInfo, renderExtraBadges } from './utils/attributes';
+import { validateExtraBars } from './utils/extra-bars';
 import { CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
 import { getHassLanguage, localize } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
@@ -226,6 +227,7 @@ export default class FlowerCard extends LitElement {
         if (!config.entity) {
             throw new Error("You need to define an entity");
         }
+        validateExtraBars(config.extra_bars);
 
         this.config = config;
         this.syncCareTasks();
