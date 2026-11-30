@@ -4,7 +4,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, nextCareStyle } from './care/styles';
 import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
-import { CareRow, Clock, nextCareRows } from './care/model';
+import { alertClasses, CareRow, Clock, nextCareRows } from './care/model';
 import { DisplayType, EntitySuggestion, ExtraBadge, FlowerCardConfig, HomeAssistantEntity, PlantInfo } from './types/flower-card-types';
 import * as packageJson from '../package.json';
 import './flower-care-card';
@@ -322,7 +322,7 @@ export default class FlowerCard extends LitElement {
 
     private renderNextCareItem(careTasks: CareTasksController, row: CareRow, clock: Clock): HTMLTemplateResult {
         return html`
-            <div class="next-care-item ${row.alert ? 'alert' : ''}">
+            <div class="next-care-item ${alertClasses(row)}">
                 <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                 <span>${careRowTitle(this._hass, row)}: ${careTasks.statusText(row, clock)}</span>
                 ${row.done === null ? nothing : html`

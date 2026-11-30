@@ -87,7 +87,7 @@ function item(uid: string, due?: string): TodoItem {
 function waterRow(overrides: Partial<CareRow> = {}): CareRow {
   return {
     key: 'water',
-    alert: false,
+    alert: null,
     status: { kind: 'due_today' },
     lastDone: null,
     intervalDays: 7,

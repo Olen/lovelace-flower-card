@@ -267,7 +267,7 @@ The part after `task:` names the task (its name in lowercase, with `_` for space
 
 ### Red rows
 
-A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future keeps its row calm until that date, problem or not, so a snoozed row stays snoozed. Rows stay red when they are folded.
+A row turns red when its task is due today or overdue, or when the plant has an active problem for that row (moisture for Water, conductivity for Fertilize, illuminance or DLI for Light). A task with a due date in the future is not red until that date. If the plant still reports a problem for the row, the row turns yellow and says *snoozed until* the date: you have seen the problem and put it off. Rows stay red when they are folded.
 
 ### Wide cards
 

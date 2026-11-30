@@ -6,6 +6,7 @@ import { careButtonStyle, careStyle } from './care/styles';
 import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
 import {
     CareInfo,
+    alertClasses,
     CareRow,
     careHeaderDisplayType,
     Clock,
@@ -337,7 +338,7 @@ export default class FlowerCareCard extends LitElement {
     private renderRow(row: CareRow, clock: Clock): HTMLTemplateResult {
         const expanded = this.isUnfolded(row.key);
         return html`
-            <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
+            <div class="care-row care-row-${row.key} ${alertClasses(row)} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
