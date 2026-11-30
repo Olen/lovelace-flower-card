@@ -72,7 +72,7 @@ Its description says the four built-in types have their own intervals in the pla
 
 ## Flower card `show_next_care`
 
-Custom tasks compete for the two slots like built-in ones (most urgent first), shown with their summary.
+Custom tasks compete for the two slots like built-in ones (most urgent first), shown with their summary. The flower card only fetches care data and subscribes to the list when `show_next_care` is on.
 
 ## Agenda
 

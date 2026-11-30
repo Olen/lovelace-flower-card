@@ -18,19 +18,29 @@ import {
     TodoItem,
 } from './model';
 import { HomeAssistantEntity } from '../types/flower-card-types';
-import { getHassLanguage, localize, localizeWith } from '../localize/localize';
+import { getHassLanguage, HassLanguageContext, localize, localizeWith } from '../localize/localize';
 import { careRowIcons, TASK_ICON } from '../utils/constants';
 
-interface TodoSubscriptionMessage {
-    items: TodoItem[];
+interface WebSocketMessage {
+    type: string;
+    [key: string]: unknown;
 }
 
-type CareHost = ReactiveControllerHost & HTMLElement;
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type Hass = any;
+/** The parts of Home Assistant's `hass` object the care cards use. */
+export interface CareHass extends HassLanguageContext {
+    config: { time_zone: string };
+    states: Record<string, HomeAssistantEntity>;
+    connection: {
+        subscribeMessage<Message>(callback: (message: Message) => void, message: WebSocketMessage): Promise<UnsubscribeFunc>;
+    };
+    callService(domain: string, service: string, data: Record<string, unknown>, target: Record<string, unknown>): Promise<unknown>;
+    callWS<Result>(message: WebSocketMessage): Promise<Result>;
+}
+
+type CareHost = ReactiveControllerHost & { isConnected: boolean };
 
 /** The clock the cards render with: now, in Home Assistant's time zone. */
-export function careClock(hass: { config: { time_zone: string } }): Clock {
+export function careClock(hass: CareHass): Clock {
     const timeZone = hass.config.time_zone;
     if (!timeZone) {
         throw new Error('hass.config.time_zone is missing');
@@ -38,10 +48,62 @@ export function careClock(hass: { config: { time_zone: string } }): Clock {
     return { now: new Date(), timeZone };
 }
 
-/** Live items of a set of to-do lists, one subscription per list. */
+interface TodoSubscriptionMessage {
+    items: TodoItem[];
+}
+
+interface TodoListShare {
+    items: TodoItem[];
+    listeners: Set<() => void>;
+    unsubscribe: Promise<UnsubscribeFunc>;
+}
+
+// One subscription per list for the whole page, shared by every card that shows it
+const todoListShares = new Map<string, TodoListShare>();
+const todoListsWarned = new Set<string>();
+
+function openTodoList(hass: CareHass, list: string, cardName: string): TodoListShare {
+    const share: TodoListShare = {
+        items: [],
+        listeners: new Set(),
+        unsubscribe: hass.connection.subscribeMessage<TodoSubscriptionMessage>(
+            (message) => {
+                // Messages for a list we have just left can still arrive before the unsubscribe lands
+                if (todoListShares.get(list) !== share) {
+                    return;
+                }
+                todoListsWarned.delete(list);
+                share.items = message.items;
+                for (const listener of share.listeners) {
+                    listener();
+                }
+            },
+            { type: 'todo/item/subscribe', entity_id: list },
+        ),
+    };
+    share.unsubscribe.catch((err: unknown) => {
+        // Warn once per outage: the next sync tries again, and HA sends several updates a second while starting
+        if (!todoListsWarned.has(list)) {
+            todoListsWarned.add(list);
+            console.warn(`${cardName}: Failed to subscribe to ${list}:`, err);
+        }
+        if (todoListShares.get(list) === share) {
+            todoListShares.delete(list);
+        }
+    });
+    todoListShares.set(list, share);
+    return share;
+}
+
+function closeTodoList(list: string, share: TodoListShare): void {
+    todoListShares.delete(list);
+    // A failed subscription has already been reported; there is nothing to undo
+    share.unsubscribe.then((unsubscribe) => unsubscribe(), () => undefined);
+}
+
+/** Live items of the to-do lists one card shows; the subscriptions are shared with the other cards. */
 export class TodoSubscriptions {
-    private subscriptions = new Map<string, Promise<UnsubscribeFunc>>();
-    private itemsByList = new Map<string, TodoItem[]>();
+    private lists = new Set<string>();
     private cardName: string;
     private onChange: () => void;
 
@@ -51,54 +113,124 @@ export class TodoSubscriptions {
     }
 
     items(list: string): TodoItem[] {
-        return this.itemsByList.get(list) ?? [];
+        return todoListShares.get(list)?.items ?? [];
     }
 
-    /** Subscribes to the lists in `wanted` and drops every other subscription. */
-    sync(hass: Hass, wanted: Set<string>): void {
-        for (const list of [...this.subscriptions.keys()]) {
+    /** Listens to the lists in `wanted` and drops every other one; a list whose subscription failed is tried again. */
+    sync(hass: CareHass, wanted: Set<string>): void {
+        for (const list of [...this.lists]) {
             if (!wanted.has(list)) {
-                this.drop(list);
+                this.release(list);
             }
         }
         for (const list of wanted) {
-            if (!this.subscriptions.has(list)) {
-                this.subscribe(hass, list);
-            }
+            this.acquire(hass, list);
         }
     }
 
     close(): void {
-        for (const list of [...this.subscriptions.keys()]) {
-            this.drop(list);
+        for (const list of [...this.lists]) {
+            this.release(list);
         }
     }
 
-    private subscribe(hass: Hass, list: string): void {
-        const subscription = hass.connection.subscribeMessage(
-            (message: TodoSubscriptionMessage) => {
-                // Messages for a list we have just left can still arrive before the unsubscribe lands
-                if (this.subscriptions.has(list)) {
-                    this.itemsByList.set(list, message.items);
-                    this.onChange();
-                }
-            },
-            { type: 'todo/item/subscribe', entity_id: list },
-        ) as Promise<UnsubscribeFunc>;
-        subscription.catch((err: unknown) => {
-            console.warn(`${this.cardName}: Failed to subscribe to ${list}:`, err);
-        });
-        this.subscriptions.set(list, subscription);
+    private acquire(hass: CareHass, list: string): void {
+        this.lists.add(list);
+        let share = todoListShares.get(list);
+        if (share === undefined) {
+            share = openTodoList(hass, list, this.cardName);
+        }
+        share.listeners.add(this.onChange);
     }
 
-    private drop(list: string): void {
-        const subscription = this.subscriptions.get(list);
-        this.subscriptions.delete(list);
-        this.itemsByList.delete(list);
-        // A failed subscription has already been reported; there is nothing to undo
-        subscription?.then((unsubscribe) => unsubscribe(), () => undefined);
+    private release(list: string): void {
+        this.lists.delete(list);
+        const share = todoListShares.get(list);
+        if (share === undefined) {
+            return;
+        }
+        share.listeners.delete(this.onChange);
+        if (share.listeners.size === 0) {
+            closeTodoList(list, share);
+        }
     }
 }
+
+export const PLANT_INFO_INTERVAL_MS = 60000;
+
+export type PlantInfoListener = (result: Record<string, unknown>) => void;
+
+interface PlantInfoReply {
+    result: Record<string, unknown>;
+}
+
+interface PlantInfoEntry {
+    result: Record<string, unknown> | undefined;
+    fetchedAt: number;
+    listeners: Set<PlantInfoListener>;
+}
+
+/** `plant/get_info` results shared by every card showing a plant, fetched at most once a minute per plant. */
+export class PlantInfoCache {
+    private entries = new Map<string, PlantInfoEntry>();
+
+    /** The listener gets the cached result at once, then every new one. */
+    listen(plant: string, listener: PlantInfoListener): void {
+        const entry = this.entry(plant);
+        entry.listeners.add(listener);
+        if (entry.result !== undefined) {
+            listener(entry.result);
+        }
+    }
+
+    /** The plant is forgotten with its last listener, so a card added later starts fresh. */
+    unlisten(plant: string, listener: PlantInfoListener): void {
+        const entry = this.entries.get(plant);
+        if (entry === undefined) {
+            return;
+        }
+        entry.listeners.delete(listener);
+        if (entry.listeners.size === 0) {
+            this.entries.delete(plant);
+        }
+    }
+
+    /** Fetches the plant's info unless it was fetched within the last minute. */
+    refresh(hass: CareHass, plant: string, cardName: string): void {
+        const entry = this.entry(plant);
+        const now = Date.now();
+        if (now <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
+            return;
+        }
+        entry.fetchedAt = now;
+        hass.callWS<PlantInfoReply>({ type: 'plant/get_info', entity_id: plant }).then(
+            (reply) => {
+                // Every card may have let go of the plant while the request was out
+                if (this.entries.get(plant) !== entry) {
+                    return;
+                }
+                entry.result = reply.result;
+                for (const listener of entry.listeners) {
+                    listener(reply.result);
+                }
+            },
+            (err: unknown) => {
+                console.warn(`${cardName}: Failed to fetch data for ${plant}:`, err);
+            },
+        );
+    }
+
+    private entry(plant: string): PlantInfoEntry {
+        let entry = this.entries.get(plant);
+        if (entry === undefined) {
+            entry = { result: undefined, fetchedAt: 0, listeners: new Set() };
+            this.entries.set(plant, entry);
+        }
+        return entry;
+    }
+}
+
+export const plantInfoCache = new PlantInfoCache();
 
 /** Re-renders the host just after midnight in the given zone, so "today" moves. */
 export class MidnightRefresh implements ReactiveController {
@@ -174,7 +306,16 @@ export class ConfirmDoneDialog {
         this.host.requestUpdate();
     }
 
-    render(hass: Hass): HTMLTemplateResult {
+    confirm(): void {
+        const onConfirm = this.onConfirm;
+        if (onConfirm === null) {
+            throw new Error('No action to confirm');
+        }
+        onConfirm();
+        this.close();
+    }
+
+    render(hass: HassLanguageContext): HTMLTemplateResult {
         if (this.onConfirm === null) {
             return html``;
         }
@@ -192,15 +333,6 @@ export class ConfirmDoneDialog {
             </ha-dialog>
         `;
     }
-
-    private confirm(): void {
-        const onConfirm = this.onConfirm;
-        if (onConfirm === null) {
-            throw new Error('No action to confirm');
-        }
-        onConfirm();
-        this.close();
-    }
 }
 
 export function careRowIcon(row: CareRow): string {
@@ -211,14 +343,14 @@ export function careRowIcon(row: CareRow): string {
 }
 
 /** "Water" for a built-in row, the to-do item's own summary for a custom task. */
-export function careRowTitle(hass: Hass, row: CareRow): string {
+export function careRowTitle(hass: HassLanguageContext, row: CareRow): string {
     if (row.task !== undefined) {
         return row.task.summary;
     }
     return localize(hass, `care_row_${row.key}`);
 }
 
-export function careStatusText(hass: Hass, row: CareRow, clock: Clock): string {
+export function careStatusText(hass: CareHass, row: CareRow, clock: Clock): string {
     const label = statusLabel(row.status, clock);
     if (label === null) {
         return '';
@@ -234,7 +366,7 @@ export function careStatusText(hass: Hass, row: CareRow, clock: Clock): string {
 }
 
 /** Completes the row's open items, asking first when the task is not due yet. */
-export function pressCareDone(hass: Hass, dialog: ConfirmDoneDialog, list: string, row: CareRow, cardName: string): void {
+export function pressCareDone(hass: CareHass, dialog: ConfirmDoneDialog, list: string, row: CareRow, cardName: string): void {
     const confirmation = doneConfirmation(row);
     if (confirmation === null) {
         completeCareRow(hass, list, row, cardName);
@@ -250,7 +382,7 @@ export function pressCareDone(hass: Hass, dialog: ConfirmDoneDialog, list: strin
     dialog.ask(text, () => completeCareRow(hass, list, row, cardName));
 }
 
-export function completeCareRow(hass: Hass, list: string, row: CareRow, cardName: string): void {
+export function completeCareRow(hass: CareHass, list: string, row: CareRow, cardName: string): void {
     if (row.done === null) {
         throw new Error(`Cannot complete the ${row.key} row`);
     }
@@ -260,7 +392,7 @@ export function completeCareRow(hass: Hass, list: string, row: CareRow, cardName
     }
 }
 
-export function snoozeCareRow(hass: Hass, list: string, row: CareRow, days: number, cardName: string): void {
+export function snoozeCareRow(hass: CareHass, list: string, row: CareRow, days: number, cardName: string): void {
     const snooze = row.snooze;
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
@@ -274,16 +406,18 @@ export function snoozeCareRow(hass: Hass, list: string, row: CareRow, days: numb
 
 /** Care state for one plant: the care block, its to-do items, Done, snooze and the early-Done dialog. */
 export class CareTasksController implements ReactiveController {
-    private _hass?: Hass;
+    hass: CareHass | undefined;
     // undefined until plant/get_info has answered; null when plant sends no care block
     care: CareInfo | null | undefined = undefined;
     readings: Readings = {};
 
     private host: CareHost;
     private cardName: string;
+    private plant: string | undefined;
     private todo: TodoSubscriptions;
     private dialog: ConfirmDoneDialog;
     private midnight: MidnightRefresh;
+    private onPlantInfo: PlantInfoListener = (result) => this.setPlantInfo(result);
 
     constructor(host: CareHost, cardName: string) {
         this.host = host;
@@ -294,21 +428,37 @@ export class CareTasksController implements ReactiveController {
         host.addController(this);
     }
 
-    get hass(): Hass {
-        return this._hass;
-    }
-
-    set hass(hass: Hass) {
-        this._hass = hass;
+    /** Called from the card's `hass` setter; the plant follows the card's config. */
+    update(hass: CareHass, plant: string | undefined): void {
+        this.hass = hass;
         this.midnight.setTimeZone(hass.config.time_zone);
+        this.watchPlant(plant);
+        if (plant !== undefined) {
+            plantInfoCache.refresh(hass, plant, this.cardName);
+        }
+        this.syncTodoSubscription();
     }
 
     hostConnected(): void {
+        if (this.plant !== undefined) {
+            plantInfoCache.listen(this.plant, this.onPlantInfo);
+        }
         this.syncTodoSubscription();
     }
 
     hostDisconnected(): void {
+        if (this.plant !== undefined) {
+            plantInfoCache.unlisten(this.plant, this.onPlantInfo);
+        }
         this.todo.close();
+    }
+
+    /** Stops everything, for a card that no longer shows care. */
+    dispose(): void {
+        this.hostDisconnected();
+        this.midnight.hostDisconnected();
+        this.host.removeController(this);
+        this.host.removeController(this.midnight);
     }
 
     /** Takes a `plant/get_info` result. */
@@ -321,7 +471,7 @@ export class CareTasksController implements ReactiveController {
 
     rows(stateObj: HomeAssistantEntity, clock: Clock): CareRow[] {
         const care = this.care ?? null;
-        const dates = careDatesFromStates(care, this.hass.states);
+        const dates = careDatesFromStates(care, this.requireHass().states);
         const list = care?.todo_list ?? null;
         const input = {
             plantEntityId: stateObj.entity_id,
@@ -336,15 +486,15 @@ export class CareTasksController implements ReactiveController {
     }
 
     statusText(row: CareRow, clock: Clock): string {
-        return careStatusText(this.hass, row, clock);
+        return careStatusText(this.requireHass(), row, clock);
     }
 
     pressDone(row: CareRow): void {
-        pressCareDone(this.hass, this.dialog, this.list(row), row, this.cardName);
+        pressCareDone(this.requireHass(), this.dialog, this.list(row), row, this.cardName);
     }
 
     snooze(row: CareRow, days: number): void {
-        snoozeCareRow(this.hass, this.list(row), row, days, this.cardName);
+        snoozeCareRow(this.requireHass(), this.list(row), row, days, this.cardName);
     }
 
     closeDialogs(): void {
@@ -352,7 +502,14 @@ export class CareTasksController implements ReactiveController {
     }
 
     renderConfirmDialog(): HTMLTemplateResult {
-        return this.dialog.render(this.hass);
+        return this.dialog.render(this.requireHass());
+    }
+
+    private requireHass(): CareHass {
+        if (this.hass === undefined) {
+            throw new Error(`${this.cardName}: hass is not set yet`);
+        }
+        return this.hass;
     }
 
     private list(row: CareRow): string {
@@ -363,8 +520,23 @@ export class CareTasksController implements ReactiveController {
         return list;
     }
 
+    private watchPlant(plant: string | undefined): void {
+        if (plant === this.plant) {
+            return;
+        }
+        if (this.plant !== undefined) {
+            plantInfoCache.unlisten(this.plant, this.onPlantInfo);
+        }
+        this.plant = plant;
+        this.care = undefined;
+        this.readings = {};
+        if (plant !== undefined && this.host.isConnected) {
+            plantInfoCache.listen(plant, this.onPlantInfo);
+        }
+    }
+
     private syncTodoSubscription(): void {
-        if (!this.host.isConnected || this.care === undefined || !this.hass) {
+        if (!this.host.isConnected || this.care === undefined || this.hass === undefined) {
             return;
         }
         const list = this.care?.todo_list ?? null;

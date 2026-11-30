@@ -11,6 +11,8 @@ import {
     completeCareRow,
     ConfirmDoneDialog,
     MidnightRefresh,
+    plantInfoCache,
+    PlantInfoListener,
     pressCareDone,
     snoozeCareRow,
     TodoSubscriptions,
@@ -39,7 +41,6 @@ import { localize, localizeWith } from './localize/localize';
 import { entityDisplayName, getConfigFormLanguage, moreInfo, resolveEntityPicture } from './utils/utils';
 
 const CARD_LABEL = 'Flower care agenda';
-const FETCH_INTERVAL_MS = 60000;
 const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
 // The care-type chips, plus one for all custom tasks
 type FilterKind = CareType | 'task';
@@ -53,10 +54,6 @@ const SNOOZE_CHOICES: { days: number; label: string }[] = [
     { days: 3, label: 'care_snooze_3d' },
     { days: 7, label: 'care_snooze_1w' },
 ];
-
-interface PlantInfoReply {
-    result: Record<string, unknown>;
-}
 
 export function validateAgendaConfig(config: Partial<FlowerCareAgendaConfig>): FlowerCareAgendaConfig {
     validateAgendaOptions(config);
@@ -87,7 +84,7 @@ export default class FlowerCareAgenda extends LitElement {
 
     // undefined until plant/get_info has answered; null when plant sends no care block
     private careByPlant = new Map<string, CareInfo | null>();
-    private lastFetch = new Map<string, number>();
+    private plantInfoListeners = new Map<string, PlantInfoListener>();
     private pictureSource = new Map<string, string | undefined>();
     private pictureUrl = new Map<string, string | undefined>();
     private todo = new TodoSubscriptions(CARD_LABEL, () => this.requestUpdate());
@@ -102,12 +99,9 @@ export default class FlowerCareAgenda extends LitElement {
             return;
         }
         this.plants = plantsInScope(Object.keys(hass.states), this.registry(), this.config);
-        const now = Date.now();
+        this.watchPlants();
         for (const plant of this.plants) {
-            if (now > (this.lastFetch.get(plant) ?? 0) + FETCH_INTERVAL_MS) {
-                this.lastFetch.set(plant, now);
-                this.fetchCare(plant);
-            }
+            plantInfoCache.refresh(hass, plant, CARD_LABEL);
             this.trackPicture(plant);
         }
         this.syncTodo();
@@ -115,12 +109,53 @@ export default class FlowerCareAgenda extends LitElement {
 
     connectedCallback(): void {
         super.connectedCallback();
+        this.watchPlants();
         this.syncTodo();
     }
 
     disconnectedCallback(): void {
         super.disconnectedCallback();
+        for (const plant of [...this.plantInfoListeners.keys()]) {
+            this.unwatchPlant(plant);
+        }
         this.todo.close();
+    }
+
+    /** Listens for the plant info of the plants in scope, and only those. */
+    private watchPlants(): void {
+        if (!this.isConnected) {
+            return;
+        }
+        for (const plant of [...this.plantInfoListeners.keys()]) {
+            if (!this.plants.includes(plant)) {
+                this.unwatchPlant(plant);
+            }
+        }
+        for (const plant of this.plants) {
+            if (!this.plantInfoListeners.has(plant)) {
+                this.watchPlant(plant);
+            }
+        }
+    }
+
+    private watchPlant(plant: string): void {
+        const listener: PlantInfoListener = (result) => {
+            this.careByPlant.set(plant, (result.care as CareInfo | undefined) ?? null);
+            this.syncTodo();
+            this.requestUpdate();
+        };
+        this.plantInfoListeners.set(plant, listener);
+        plantInfoCache.listen(plant, listener);
+    }
+
+    private unwatchPlant(plant: string): void {
+        const listener = this.plantInfoListeners.get(plant);
+        if (listener === undefined) {
+            return;
+        }
+        this.plantInfoListeners.delete(plant);
+        this.careByPlant.delete(plant);
+        plantInfoCache.unlisten(plant, listener);
     }
 
     private registry(): Registry {
@@ -129,19 +164,6 @@ export default class FlowerCareAgenda extends LitElement {
             devices: this._hass.devices ?? {},
             areas: this._hass.areas ?? {},
         };
-    }
-
-    private async fetchCare(plant: string): Promise<void> {
-        let reply: PlantInfoReply;
-        try {
-            reply = await this._hass.callWS({ type: 'plant/get_info', entity_id: plant });
-        } catch (err) {
-            console.warn(`${CARD_LABEL}: Failed to fetch data for ${plant}:`, err);
-            return;
-        }
-        this.careByPlant.set(plant, (reply.result.care as CareInfo | undefined) ?? null);
-        this.syncTodo();
-        this.requestUpdate();
     }
 
     private syncTodo(): void {
@@ -239,7 +261,6 @@ export default class FlowerCareAgenda extends LitElement {
 
     setConfig(config: FlowerCareAgendaConfig): void {
         this.config = validateAgendaConfig(config);
-        this.lastFetch.clear();
     }
 
     getCardSize(): number {

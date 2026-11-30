@@ -30,10 +30,6 @@ const SNOOZE_CHOICES: { days: number; label: string }[] = [
     { days: 7, label: 'care_snooze_1w' },
 ];
 
-interface PlantCareInfoReply {
-    result: Record<string, unknown>;
-}
-
 export function validateCareCardConfig(config: Partial<FlowerCareCardConfig>): FlowerCareCardConfig {
     if (!config.entity) {
         throw new Error("You need to define an entity");
@@ -84,26 +80,19 @@ export default class FlowerCareCard extends LitElement {
     @state() private _careDialogTitle = '';
 
     private stateObj: HomeAssistantEntity | undefined;
-    private previousFetchDate = 0;
     private _lastEntityPicture: string | undefined;
     private _resolvedImageUrl: string | undefined;
     private careTasks = new CareTasksController(this, 'Flower care card');
 
     set hass(hass: HomeAssistant) {
         this._hass = hass;
-        this.careTasks.hass = hass;
+        this.careTasks.update(hass, this.config?.entity);
         this.stateObj = this.config?.entity ? hass.states[this.config.entity] as HomeAssistantEntity : undefined;
 
         const entityPicture = this.stateObj?.attributes.entity_picture;
         if (entityPicture !== this._lastEntityPicture) {
             this._lastEntityPicture = entityPicture;
             this._resolveEntityPicture(hass, entityPicture);
-        }
-
-        // Only fetch once every second at max. HA is flooded with websocket requests
-        if (Date.now() > this.previousFetchDate + 1000) {
-            this.previousFetchDate = Date.now();
-            this.fetchCare(hass);
         }
     }
 
@@ -112,20 +101,6 @@ export default class FlowerCareCard extends LitElement {
             this._resolvedImageUrl = url;
             this.requestUpdate();
         });
-    }
-
-    private async fetchCare(hass: HomeAssistant): Promise<void> {
-        let reply: PlantCareInfoReply;
-        try {
-            reply = await hass.callWS<PlantCareInfoReply>({
-                type: "plant/get_info",
-                entity_id: this.config?.entity,
-            });
-        } catch (err) {
-            console.warn(`Flower care card: Failed to fetch data for ${this.config?.entity}:`, err);
-            return;
-        }
-        this.careTasks.setPlantInfo(reply.result);
     }
 
     static getConfigForm() {
