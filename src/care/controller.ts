@@ -209,9 +209,13 @@ export class PlantInfoCache {
         }
     }
 
-    /** Fetches the plant's info unless it was fetched within the last minute. */
+    /** Fetches the plant's info for its listeners unless it was fetched within the last minute. */
     refresh(hass: CareHass, plant: string, cardName: string): void {
-        const entry = this.entry(plant);
+        const entry = this.entries.get(plant);
+        // Nobody listens (a card not on the page yet), so nothing would ever release the entry
+        if (entry === undefined) {
+            return;
+        }
         const now = Date.now();
         if (now <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
             return;
@@ -572,6 +576,8 @@ export class CareTasksController implements ReactiveController {
         this.readings = {};
         // The old plant's list would otherwise stay subscribed until the new plant's info arrives
         this.todo.close();
+        // An open early-Done question would complete the old plant's items
+        this.dialog.close();
         if (plant !== undefined && this.host.isConnected) {
             plantInfoCache.listen(plant, this.onPlantInfo);
         }

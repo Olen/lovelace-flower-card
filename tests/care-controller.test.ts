@@ -276,6 +276,13 @@ describe('PlantInfoCache', () => {
     expect(hass.ws).toHaveBeenCalledTimes(2);
   });
 
+  it('fetches nothing for a plant no card listens to', () => {
+    const hass = fakeHass();
+    const cache = new PlantInfoCache();
+    cache.refresh(hass, PLANT, 'A');
+    expect(hass.ws).not.toHaveBeenCalled();
+  });
+
   it('gives a late listener the cached result at once', async () => {
     const hass = fakeHass();
     hass.ws.mockResolvedValue({ result });
@@ -690,6 +697,22 @@ describe('CareTasksController', () => {
     await settle();
     expect(hass.subscriptions[0].unsubscribe).toHaveBeenCalledTimes(1);
     expect(tasks.care).toEqual(care);
+  });
+
+  it('closes an open early-Done question when the card moves to another plant', async () => {
+    const hass = fakeHass();
+    hass.ws.mockResolvedValue({ result: { care } });
+    const host = fakeHost();
+    const tasks = controller(host);
+    tasks.update(hass, PLANT);
+    await settle();
+    const row = waterRow({ status: { kind: 'due', days: 9, date: '2026-12-02' }, done: { uids: ['a'], emphasis: 'outlined', sensor: false } });
+    tasks.pressDone(row);
+    expect(tasks.renderConfirmDialog().values).toContain('Not due until 2 Dec. Mark as done now?');
+
+    tasks.update(hass, 'plant.basil');
+    expect(tasks.renderConfirmDialog().values).toEqual([]);
+    expect(hass.callService).not.toHaveBeenCalled();
   });
 
   it('removes itself and its midnight timer from the host on dispose', () => {
