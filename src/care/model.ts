@@ -26,12 +26,19 @@ export type RowStatus =
   | { kind: 'none' }
   | { kind: 'prediction'; at: string }
   | { kind: 'due'; days: number; date: string }
+  // The plant reports a problem, but the open item is due later: someone moved it on purpose
+  | { kind: 'snoozed'; days: number; date: string }
   | { kind: 'due_today' }
   | { kind: 'overdue'; days: number };
+
+/** Red for something to do now, yellow for a problem that has been snoozed. */
+export type AlertLevel = 'error' | 'warning' | null;
 
 export interface DoneAction {
   uids: string[];
   emphasis: 'outlined' | 'solid';
+  /** The sensor normally closes this item, so Done always asks first. */
+  sensor: boolean;
 }
 
 export interface TaskInfo {
@@ -42,7 +49,7 @@ export interface TaskInfo {
 
 export interface CareRow {
   key: AnyRowKey;
-  alert: boolean;
+  alert: AlertLevel;
   status: RowStatus;
   lastDone: string | null;
   intervalDays: number | null;
@@ -238,18 +245,29 @@ export function careDatesFromStates(care: CareInfo | null, states: Record<string
   return dates;
 }
 
+/** The question to ask before completing the row: a localisation key and the date it names. */
 export interface DoneConfirmation {
+  key: string;
   date: string | null;
 }
 
 export function doneConfirmation(row: CareRow): DoneConfirmation | null {
-  if (row.done === null || row.done.emphasis !== 'outlined') {
+  if (row.done === null) {
     return null;
   }
-  if (row.status.kind === 'due') {
-    return { date: row.status.date };
+  if (row.done.sensor) {
+    if (row.key !== 'water' && row.key !== 'fertilize') {
+      throw new Error(`No sensor closes the ${row.key} row`);
+    }
+    return { key: `care_confirm_sensor_${row.key}`, date: null };
   }
-  return { date: null };
+  if (row.done.emphasis === 'solid') {
+    return null;
+  }
+  if (row.status.kind !== 'due' && row.status.kind !== 'snoozed') {
+    throw new Error(`An outlined Done on the ${row.key} row needs a due date`);
+  }
+  return { key: 'care_confirm_early', date: row.status.date };
 }
 
 export interface StatusLabel {
@@ -277,6 +295,8 @@ export function statusLabel(status: RowStatus, now: Date): StatusLabel | null {
         return { key: 'care_status_due_tomorrow', date: status.date };
       }
       return { key: 'care_status_due', n: status.days, date: status.date };
+    case 'snoozed':
+      return { key: 'care_status_snoozed', date: status.date };
     case 'due_today':
       return { key: 'care_status_due_today' };
     case 'overdue':
@@ -374,14 +394,32 @@ function statusOfDue(due: string, now: Date): RowStatus {
   return { kind: 'due', days, date };
 }
 
-function earliestDue(openItems: TodoItem[]): string | null {
+function alertLevelOf(status: RowStatus): AlertLevel {
+  if (status.kind === 'overdue' || status.kind === 'due_today') {
+    return 'error';
+  }
+  if (status.kind === 'snoozed') {
+    return 'warning';
+  }
+  return null;
+}
+
+/** The CSS classes for a row's band: `alert error` or `alert warning`. */
+export function alertClasses(row: CareRow): string {
+  return row.alert === null ? '' : `alert ${row.alert}`;
+}
+
+function withinSnoozeWindow(due: string, now: Date): boolean {
+  return dueInDays(due, now) <= SNOOZE_WINDOW_DAYS;
+}
+
+/** The earliest due of the open items. Plant always dates its items; an undated one was added by hand and is due today. */
+function earliestDue(openItems: TodoItem[], now: Date): string | null {
   let earliest: string | null = null;
   for (const item of openItems) {
-    if (!item.due) {
-      continue;
-    }
-    if (earliest === null || calendarDay(parseCalendarDate(item.due)) < calendarDay(parseCalendarDate(earliest))) {
-      earliest = item.due;
+    const due = item.due ?? formatCalendarDay(calendarDay(todayOf(now)));
+    if (earliest === null || calendarDay(parseCalendarDate(due)) < calendarDay(parseCalendarDate(earliest))) {
+      earliest = due;
     }
   }
   return earliest;
@@ -462,11 +500,16 @@ function buildCareTypeRow(
     : [];
   const openItems = keyItems.filter((item) => item.status === 'needs_action');
   const completedItems = keyItems.filter((item) => item.status === 'completed');
-  const due = earliestDue(openItems);
+  const due = earliestDue(openItems, now);
 
   let status: RowStatus = { kind: 'none' };
   if (due !== null) {
     status = statusOfDue(due, now);
+    if (status.kind === 'due' && problems.has(key)) {
+      status = { kind: 'snoozed', days: status.days, date: status.date };
+    }
+  } else if (problems.has(key)) {
+    status = { kind: 'due_today' };
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
   }
@@ -477,18 +520,20 @@ function buildCareTypeRow(
   const uids = openItems.map((item) => item.uid);
 
   let done: DoneAction | null = null;
-  if (hasList && mode === 'interval' && hasOpenItems) {
-    done = { uids, emphasis: overdueOrToday ? 'solid' : 'outlined' };
+  if (hasList && hasOpenItems && mode === 'interval') {
+    done = { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false };
+  } else if (hasList && hasOpenItems && mode === 'sensor') {
+    done = { uids, emphasis: 'outlined', sensor: true };
   }
 
   let snooze: CareRow['snooze'] = null;
-  if (hasList && hasOpenItems && due !== null && dueInDays(due, now) <= SNOOZE_WINDOW_DAYS) {
+  if (hasList && due !== null && withinSnoozeWindow(due, now)) {
     snooze = { uids, due };
   }
 
   const row: CareRow = {
     key,
-    alert: problems.has(key) || overdueOrToday,
+    alert: alertLevelOf(status),
     status,
     lastDone,
     intervalDays: care !== null && mode === 'interval' ? care.intervals[key] : null,
@@ -504,7 +549,7 @@ function buildCareTypeRow(
 function buildTextRow(key: 'light' | 'soil', input: CareRowInput, problems: Set<RowKey>): CareRow {
   return {
     key,
-    alert: key === 'light' && problems.has('light'),
+    alert: key === 'light' && problems.has('light') ? 'error' : null,
     status: { kind: 'none' },
     lastDone: null,
     intervalDays: null,
@@ -536,7 +581,7 @@ export function buildCareRows(input: CareRowInput, now: Date): CareRow[] {
   }
 
   const light = buildTextRow('light', input, problems);
-  if (light.texts.length > 0 || light.alert) {
+  if (light.texts.length > 0 || light.alert !== null) {
     rows.push(light);
   }
   const soil = buildTextRow('soil', input, problems);
@@ -558,11 +603,12 @@ export function daysUntilCare(row: CareRow, now: Date): number | null {
     case 'due_today':
       return 0;
     case 'due':
+    case 'snoozed':
       return row.status.days;
     case 'prediction':
-      return row.alert ? 0 : predictionDays(row.status.at, now);
+      return predictionDays(row.status.at, now);
     case 'none':
-      return row.alert ? 0 : null;
+      return null;
   }
 }
 
@@ -662,23 +708,24 @@ function summaryOf(openItems: TodoItem[], due: string | null): string {
   return first.summary;
 }
 
-/** One row per custom task with open items for this plant, soonest first. An open task without a date is due now. */
+/** One row per custom task with open items for this plant, soonest first. */
 export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
   const rows: CareRow[] = [];
   for (const group of taskGroups(input)) {
-    const due = earliestDue(group.open);
-    const status: RowStatus = due === null ? { kind: 'due_today' } : statusOfDue(due, now);
+    // A group always has open items, so it always has a due
+    const due = earliestDue(group.open, now) as string;
+    const status = statusOfDue(due, now);
     const overdueOrToday = status.kind === 'overdue' || status.kind === 'due_today';
     const uids = group.open.map((item) => item.uid);
     rows.push({
       key: `${TASK_PREFIX}${group.slug}`,
-      alert: overdueOrToday,
+      alert: alertLevelOf(status),
       status,
       lastDone: newestCompleted(group.completed),
       intervalDays: null,
       texts: [],
-      done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined' },
-      snooze: due !== null && dueInDays(due, now) <= SNOOZE_WINDOW_DAYS ? { uids, due } : null,
+      done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false },
+      snooze: withinSnoozeWindow(due, now) ? { uids, due } : null,
       progress: null,
       reading: null,
       task: { slug: group.slug, summary: summaryOf(group.open, due), plants: group.plants },

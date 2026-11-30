@@ -6,6 +6,7 @@ import { careButtonStyle, careStyle } from './care/styles';
 import { careRowIcon, careRowTitle, CareTasksController } from './care/controller';
 import {
     CareInfo,
+    alertClasses,
     CareRow,
     careHeaderDisplayType,
     formatCareDate,
@@ -224,7 +225,8 @@ export default class FlowerCareCard extends LitElement {
     }
 
     getGridOptions() {
-        return { columns: 6, min_columns: 4, rows: 'auto' };
+        // A full section column: narrower, and status + snooze + Done wrap
+        return { columns: 12, min_columns: 6, rows: 'auto' };
     }
 
     private isUnfolded(key: AnyRowKey): boolean {
@@ -360,7 +362,7 @@ export default class FlowerCareCard extends LitElement {
     private renderRow(row: CareRow, now: Date): HTMLTemplateResult {
         const expanded = this.isUnfolded(row.key);
         return html`
-            <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
+            <div class="care-row care-row-${row.key} ${alertClasses(row)} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>

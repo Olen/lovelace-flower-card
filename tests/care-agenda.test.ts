@@ -40,7 +40,7 @@ const ALL = ['plant.monstera', 'plant.basil', 'plant.pilea', 'plant.loose', 'sen
 
 function row(key: RowKey, status: CareRow['status'], extra: Partial<CareRow> = {}): CareRow {
   return {
-    key, alert: false, status, lastDone: null, intervalDays: null, texts: [],
+    key, alert: null, status, lastDone: null, intervalDays: null, texts: [],
     done: null, snooze: null, progress: null, reading: null, ...extra,
   };
 }
@@ -106,7 +106,7 @@ describe('agendaTasks', () => {
       plant: 'plant.monstera', name: 'Monstera', area: 'stue', rows: [
         row('water', { kind: 'prediction', at: '2026-11-26T10:00:00+01:00' }),
         row('fertilize', { kind: 'overdue', days: 2 }),
-        row('light', { kind: 'none' }, { alert: true }),
+        row('light', { kind: 'none' }, { alert: 'error' }),
         row('repot', { kind: 'none' }),
       ],
     },
@@ -175,16 +175,24 @@ describe('grouping', () => {
 });
 
 describe('bulkWaterTasks and agendaSummary', () => {
-  const done = { done: { uids: ['x'], emphasis: 'solid' as const } };
+  const done = { done: { uids: ['x'], emphasis: 'solid' as const, sensor: false } };
   it('takes only due or overdue schedule water tasks', () => {
     const tasks = [
       task('a', -1, null, 'water', done),
       task('b', 0, null, 'water', done),
-      task('c', 1, null, 'water', { done: { uids: ['y'], emphasis: 'outlined' } }),
+      task('c', 1, null, 'water', { done: { uids: ['y'], emphasis: 'outlined', sensor: false } }),
       task('d', 0, null, 'water'),
       task('e', 0, null, 'fertilize', done),
+      task('f', 0, null, 'water', { done: { uids: ['z'], emphasis: 'outlined', sensor: true } }),
     ];
     expect(bulkWaterTasks(tasks).map((t) => t.name)).toEqual(['a', 'b']);
+  });
+  it('counts a snoozed problem as to do, not overdue', () => {
+    const snoozed: AgendaTask = {
+      plant: 'plant.s', name: 's', names: ['s'], area: null, days: 2,
+      row: row('water', { kind: 'snoozed', days: 2, date: '2026-11-25' }, { alert: 'warning' }),
+    };
+    expect(agendaSummary([snoozed, task('a', -1, null)], 7)).toEqual({ todo: 2, overdue: 1 });
   });
   it('counts tasks in the horizon, not predictions', () => {
     const prediction: AgendaTask = { plant: 'plant.p', name: 'p', names: ['p'], area: null, days: 2, row: row('water', { kind: 'prediction', at: '2026-11-25' }) };
@@ -194,12 +202,12 @@ describe('bulkWaterTasks and agendaSummary', () => {
 });
 
 describe('custom tasks in the agenda', () => {
-  const done = { uids: ['c1'], emphasis: 'solid' as const };
+  const done = { uids: ['c1'], emphasis: 'solid' as const, sensor: false };
   const cistern = () => row('task:fill_cistern' as RowKey, { kind: 'due_today' }, {
     done, task: { slug: 'fill_cistern', summary: 'Fill cistern', plants: ['plant.basil', 'plant.chili'] },
   });
   const plants: PlantRows[] = [
-    { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [cistern(), row('water', { kind: 'due_today' }, { done: { uids: ['w1'], emphasis: 'solid' } })] },
+    { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [cistern(), row('water', { kind: 'due_today' }, { done: { uids: ['w1'], emphasis: 'solid', sensor: false } })] },
     { plant: 'plant.chili', name: 'Chili', area: 'stue', rows: [cistern()] },
   ];
 
@@ -208,6 +216,27 @@ describe('custom tasks in the agenda', () => {
     expect(tasks.map((t) => `${t.names.join('+')}:${t.row.key}`)).toEqual(['Basilikum:water', 'Basilikum+Chili:task:fill_cistern']);
     expect(tasks[1].area).toBe('kjokken');
     expect(agendaSummary(tasks, 7)).toEqual({ todo: 2, overdue: 0 });
+  });
+
+  it('leads a shared task with the marker\'s first plant, whatever order the plants come in', () => {
+    const reversed = [plants[1], plants[0]];
+    const [, shared] = agendaTasks(reversed, agendaCareTypes(undefined), true, true, now);
+    expect(shared.names).toEqual(['Basilikum', 'Chili']);
+    expect(shared.plant).toBe('plant.basil');
+    expect(shared.area).toBe('kjokken');
+  });
+
+  it('falls back to the plant name when the marker does not order the plants', () => {
+    const unordered = () => row('task:fill_cistern' as RowKey, { kind: 'due_today' }, {
+      done, task: { slug: 'fill_cistern', summary: 'Fill cistern', plants: [] },
+    });
+    const byName: PlantRows[] = [
+      { plant: 'plant.chili', name: 'Chili', area: 'stue', rows: [unordered()] },
+      { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [unordered()] },
+    ];
+    const [shared] = agendaTasks(byName, agendaCareTypes(undefined), true, true, now);
+    expect(shared.names).toEqual(['Basilikum', 'Chili']);
+    expect(shared.area).toBe('kjokken');
   });
 
   it('can hide custom tasks, and show_care does not hide them', () => {
