@@ -14,6 +14,7 @@ import {
     plantInfoCache,
     PlantInfoListener,
     pressCareDone,
+    skipCareRow,
     snoozeCareRow,
     snoozeCareRowUntil,
     TodoSubscriptions,
@@ -357,6 +358,11 @@ export default class FlowerCareAgenda extends LitElement {
         this.snoozeMenu = null;
     }
 
+    private skip(task: AgendaTask): void {
+        skipCareRow(this._hass, this.listOf(task), task.row, CARD_LABEL);
+        this.snoozeMenu = null;
+    }
+
     private toggleFilterArea(area: string): void {
         this.filterArea = this.filterArea === area ? null : area;
     }
@@ -410,6 +416,7 @@ export default class FlowerCareAgenda extends LitElement {
                 ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, clock, {
                     snooze: (days) => this.snooze(task, days),
                     snoozeUntil: (date) => this.snoozeUntil(task, date),
+                    skip: () => this.skip(task),
                 })}
             </div>`;
     }

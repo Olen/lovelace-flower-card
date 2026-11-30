@@ -11,6 +11,7 @@ import {
   PLANT_INFO_INTERVAL_MS,
   PlantInfoCache,
   pressCareDone,
+  skipCareRow,
   snoozeCareRow,
   snoozeCareRowUntil,
   TodoSubscriptions,
@@ -490,6 +491,22 @@ describe('snoozeCareRowUntil', () => {
       { item: 'a', due_date: '2027-03-01' },
       { item: 'b', due_datetime: '2027-03-01T16:00:00.000Z' },
     ]);
+  });
+});
+
+describe('skipCareRow', () => {
+  it('moves every open item one interval on from its own due', () => {
+    const hass = fakeHass();
+    const items = [{ uid: 'a', due: '2026-11-20' }, { uid: 'b', due: '2026-11-22' }];
+    skipCareRow(hass, LIST, waterRow({ intervalDays: 7, snooze: { items, due: '2026-11-20' } }), 'A');
+    expect(hass.callService.mock.calls.map((call) => call[2])).toEqual([
+      { item: 'a', due_date: '2026-11-27' },
+      { item: 'b', due_date: '2026-11-29' },
+    ]);
+  });
+
+  it('refuses a row without an interval', () => {
+    expect(() => skipCareRow(fakeHass(), LIST, waterRow({ intervalDays: null }), 'A')).toThrow('skip');
   });
 });
 

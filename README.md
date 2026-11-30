@@ -285,6 +285,8 @@ A task without a due date counts as due now: the plant always dates its own task
 
 A row with an open task has a ⏰ button. The button appears when the task is due within two days or overdue. It moves the task's due date by 1 day, 3 days or 1 week, counted from today if the task is overdue, or to a date you pick (handy for a plant resting over winter). Nothing else changes: the task stays in your to-do list with the new date.
 
+On a schedule, the menu also has **Skip**: it moves the task one interval on from its old due date, so skipping a fertilizing keeps the rhythm instead of shortening the next cycle.
+
 ### Extra tasks
 
 Water, Fertilize, Repot and Prune are built in: the plant handles them. You can add your own tasks to the plant's to-do list too, such as "Fill reservoir" or "Wipe the leaves", by hand or from an automation. The card shows each open one as a row under the care rows, titled with the item's own name, with **Done**, snooze and red rows working as for the built-in tasks.

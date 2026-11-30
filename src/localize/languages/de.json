@@ -68,6 +68,8 @@
   "care_snooze_1w": "1 Woche",
   "care_snooze_pick": "Datum wählen…",
   "care_snooze_set": "Festlegen",
+  "care_skip": "Überspringen",
+  "care_skip_hint": "Die nächste {n} Tage nach diesem Fälligkeitsdatum planen",
   "care_reading_moisture": "Bodenfeuchtigkeit {value} {unit}",
   "care_reading_conductivity": "Leitfähigkeit {value} {unit}",
   "care_reading_min": "min. {min}",

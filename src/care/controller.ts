@@ -17,6 +17,8 @@ import {
     readingsFromPlantInfo,
     snoozedDueUpdate,
     SnoozeItem,
+    skipInterval,
+    skippedDueUpdate,
     statusLabel,
     TodoItem,
 } from './model';
@@ -441,6 +443,15 @@ export function snoozeCareRowUntil(hass: CareHass, list: string, row: CareRow, d
     moveCareRow(hass, list, row, (item, clock) => dueUpdateOn(item.due, date, clock), cardName);
 }
 
+/** Moves the row's open items one interval on from their own due dates. */
+export function skipCareRow(hass: CareHass, list: string, row: CareRow, cardName: string): void {
+    const interval = skipInterval(row);
+    if (interval === null) {
+        throw new Error(`Cannot skip the ${row.key} row`);
+    }
+    moveCareRow(hass, list, row, (item, clock) => skippedDueUpdate(item.due, interval, clock), cardName);
+}
+
 /** Care state for one plant: the care block, its to-do items, Done, snooze and the early-Done dialog. */
 export class CareTasksController implements ReactiveController {
     hass: CareHass | undefined;
@@ -555,6 +566,10 @@ export class CareTasksController implements ReactiveController {
 
     snoozeUntil(row: CareRow, date: string): void {
         snoozeCareRowUntil(this.requireHass(), this.list(row), row, date, this.cardName);
+    }
+
+    skip(row: CareRow): void {
+        skipCareRow(this.requireHass(), this.list(row), row, this.cardName);
     }
 
     closeDialogs(): void {

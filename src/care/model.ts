@@ -335,6 +335,20 @@ export function snoozedDueUpdate(currentDue: string | null, days: number, clock:
   return dueUpdateOn(currentDue, snoozedDue(currentDue, days, clock), clock);
 }
 
+/** Skip keeps the schedule: the item moves one interval on from its old due, not from today. */
+export function skippedDueUpdate(currentDue: string | null, intervalDays: number, clock: Clock): DueUpdate {
+  const base = currentDue === null ? calendarDay(todayOf(clock)) : dayOf(currentDue, clock.timeZone);
+  return dueUpdateOn(currentDue, formatCalendarDay(base + intervalDays), clock);
+}
+
+/** The interval Skip moves the row by; only rows on a schedule have one. */
+export function skipInterval(row: CareRow): number | null {
+  if (row.snooze === null || row.intervalDays === null || row.intervalDays <= 0) {
+    return null;
+  }
+  return row.intervalDays;
+}
+
 /** The earliest date a snooze can pick: tomorrow, as a snooze to today would leave the row red. */
 export function earliestSnoozeDate(clock: Clock): string {
   return formatCalendarDay(calendarDay(todayOf(clock)) + 1);

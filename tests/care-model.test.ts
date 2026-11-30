@@ -26,6 +26,8 @@ import {
   readingsFromPlantInfo,
   rowKeysFromShowCare,
   RowKey,
+  skipInterval,
+  skippedDueUpdate,
   snoozedDue,
   snoozedDueUpdate,
   statusLabel,
@@ -532,6 +534,31 @@ describe('earliestSnoozeDate', () => {
   it('is tomorrow in Home Assistant\'s zone', () => {
     // 23:30 UTC is already the 24th in Oslo
     expect(earliestSnoozeDate({ now: new Date('2026-11-23T23:30:00Z'), timeZone: 'Europe/Oslo' })).toBe('2026-11-25');
+  });
+});
+
+describe('skippedDueUpdate', () => {
+  it('moves one interval on from the old due, also when that is in the past', () => {
+    expect(skippedDueUpdate('2026-11-20', 14, clock)).toEqual({ due_date: '2026-12-04' });
+    expect(skippedDueUpdate('2026-11-20T10:00:00+01:00', 14, clock)).toEqual({ due_datetime: '2026-12-04T09:00:00.000Z' });
+  });
+
+  it('counts from today for an undated item', () => {
+    expect(skippedDueUpdate(null, 14, clock)).toEqual({ due_date: '2026-12-07' });
+  });
+});
+
+describe('skipInterval', () => {
+  it('is the interval on a schedule row and absent on a sensor row', () => {
+    const care = careInfo({ water: 'sensor', fertilize: 'interval' });
+    care.intervals.fertilize = 14;
+    const rows = buildCareRows(input({
+      care,
+      attributes: problems('moisture'),
+      items: [item('water', { due: '2026-11-23' }), item('fertilize', { due: '2026-11-23' })],
+    }), clock);
+    expect(skipInterval(row(rows, 'fertilize'))).toBe(14);
+    expect(skipInterval(row(rows, 'water'))).toBeNull();
   });
 });
 

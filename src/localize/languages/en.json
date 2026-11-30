@@ -68,6 +68,8 @@
   "care_snooze_1w": "1 week",
   "care_snooze_pick": "Pick a date…",
   "care_snooze_set": "Set",
+  "care_skip": "Skip",
+  "care_skip_hint": "Plan the next one {n} days after this due date",
   "care_reading_moisture": "Moisture {value} {unit}",
   "care_reading_conductivity": "Conductivity {value} {unit}",
   "care_reading_min": "min {min}",

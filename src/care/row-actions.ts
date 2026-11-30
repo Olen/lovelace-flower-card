@@ -1,6 +1,6 @@
 import { HTMLTemplateResult, html, nothing } from 'lit';
-import { CareRow, Clock, earliestSnoozeDate } from './model';
-import { HassLanguageContext, localize } from '../localize/localize';
+import { CareRow, Clock, earliestSnoozeDate, skipInterval } from './model';
+import { HassLanguageContext, localize, localizeWith } from '../localize/localize';
 
 export const SNOOZE_CHOICES: { days: number; label: string }[] = [
     { days: 1, label: 'care_snooze_1d' },
@@ -55,6 +55,7 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
 export interface SnoozeMenuHandlers {
     snooze: (days: number) => void;
     snoozeUntil: (date: string) => void;
+    skip: () => void;
 }
 
 function submitDate(snoozeUntil: (date: string) => void): (event: SubmitEvent) => void {
@@ -66,7 +67,19 @@ function submitDate(snoozeUntil: (date: string) => void): (event: SubmitEvent) =
     };
 }
 
-/** The +1 day / +3 days / +1 week choices and a date field under a row whose snooze menu is open. */
+function renderSkip(hass: HassLanguageContext, row: CareRow, skip: () => void): HTMLTemplateResult | typeof nothing {
+    const interval = skipInterval(row);
+    if (interval === null) {
+        return nothing;
+    }
+    const hint = localizeWith(hass, 'care_skip_hint', { n: interval });
+    return html`
+        <button class="care-button outlined" title="${hint}" aria-label="${hint}" @click="${stopped(skip)}">
+            ${localize(hass, 'care_skip')}
+        </button>`;
+}
+
+/** The +1 day / +3 days / +1 week choices, Skip on a schedule, and a date field under a row whose snooze menu is open. */
 export function renderSnoozeMenu(
     hass: HassLanguageContext,
     row: CareRow,
@@ -85,6 +98,7 @@ export function renderSnoozeMenu(
                 <button class="care-button outlined" @click="${stopped(() => handlers.snooze(choice.days))}">
                     +${localize(hass, choice.label)}
                 </button>`)}
+            ${renderSkip(hass, row, handlers.skip)}
             <form class="care-snooze-date" @submit="${submitDate(handlers.snoozeUntil)}">
                 <input type="date" name="date" required min="${earliestSnoozeDate(clock)}"
                     aria-label="${localize(hass, 'care_snooze_pick')}" title="${localize(hass, 'care_snooze_pick')}">
