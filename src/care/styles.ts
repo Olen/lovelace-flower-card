@@ -24,6 +24,25 @@ export const careButtonStyle = css`
   gap: 8px;
   margin-top: 16px;
 }
+.care-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.care-icon-button {
+  background: none;
+  border: none;
+  padding: 4px;
+  cursor: pointer;
+  color: var(--secondary-text-color);
+}
+.care-snooze-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 4px;
+}
 `;
 
 export const nextCareStyle = css`
@@ -123,12 +142,6 @@ export const careStyle = css`
 .care-row.alert .care-row-status {
   color: var(--error-color, #db4437);
 }
-.care-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
 .care-row-sub {
   color: var(--secondary-text-color);
   font-size: 0.9em;
@@ -153,19 +166,6 @@ export const careStyle = css`
 }
 .care-progress > div.overdue {
   background-color: var(--error-color, #db4437);
-}
-.care-icon-button {
-  background: none;
-  border: none;
-  padding: 4px;
-  cursor: pointer;
-  color: var(--secondary-text-color);
-}
-.care-snooze-menu {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  margin-top: 4px;
 }
 .care-hint {
   grid-column: 1 / -1;

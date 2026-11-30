@@ -17,7 +17,8 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, Clock, isTaskKey } from './care/model';
+import { buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, isTaskKey, showCareValueOf } from './care/model';
+import { renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     agendaCareTypes,
     agendaSummary,
@@ -41,7 +42,6 @@ import { localize, localizeWith } from './localize/localize';
 import { entityDisplayName, getConfigFormLanguage, moreInfo, resolveEntityPicture } from './utils/utils';
 
 const CARD_LABEL = 'Flower care agenda';
-const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
 // The care-type chips, plus one for all custom tasks
 type FilterKind = CareType | 'task';
 const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
@@ -49,11 +49,6 @@ const FILTER_KINDS: FilterKind[] = [...CARE_TYPES, 'task'];
 function filterKindOf(task: AgendaTask): FilterKind {
     return isTaskKey(task.row.key) ? 'task' : task.row.key as CareType;
 }
-const SNOOZE_CHOICES: { days: number; label: string }[] = [
-    { days: 1, label: 'care_snooze_1d' },
-    { days: 3, label: 'care_snooze_3d' },
-    { days: 7, label: 'care_snooze_1w' },
-];
 
 export function validateAgendaConfig(config: Partial<FlowerCareAgendaConfig>): FlowerCareAgendaConfig {
     validateAgendaOptions(config);
@@ -201,7 +196,7 @@ export default class FlowerCareAgenda extends LitElement {
     static getConfigForm() {
         const language = getConfigFormLanguage();
         const careOptions = CARE_TYPES.map((careType) => ({
-            value: { water: 'care_watering', fertilize: 'care_fertilization', repot: 'care_repotting', prune: 'care_pruning' }[careType],
+            value: showCareValueOf(careType),
             label: localize({ language }, `care_row_${careType}`),
         }));
         return {
@@ -383,25 +378,12 @@ export default class FlowerCareAgenda extends LitElement {
             </div>`;
     }
 
-    private renderActions(task: AgendaTask, key: string): HTMLTemplateResult {
-        const row: CareRow = task.row;
-        return html`
-            <span class="agenda-actions">
-                ${row.snooze === null ? nothing : html`
-                    <button class="agenda-icon-button" title="${localize(this._hass, 'care_snooze')}"
-                        @click="${() => { this.snoozeMenu = this.snoozeMenu === key ? null : key; }}">
-                        <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
-                    </button>`}
-                ${row.done === null ? nothing : html`
-                    <button class="care-button ${row.done.emphasis}"
-                        @click="${() => pressCareDone(this._hass, this.dialog, this.listOf(task), row, CARD_LABEL)}">
-                        ${localize(this._hass, 'care_done')}
-                    </button>`}
-            </span>`;
-    }
-
     private renderTask(task: AgendaTask, clock: Clock): HTMLTemplateResult {
         const key = `${task.plant}:${task.row.key}`;
+        const actions = renderRowActions(this._hass, task.row, {
+            toggleSnoozeMenu: () => { this.snoozeMenu = this.snoozeMenu === key ? null : key; },
+            pressDone: () => pressCareDone(this._hass, this.dialog, this.listOf(task), task.row, CARD_LABEL),
+        });
         return html`
             <div class="agenda-item">
                 <div class="agenda-row ${task.row.alert ? 'alert' : ''}">
@@ -414,15 +396,9 @@ export default class FlowerCareAgenda extends LitElement {
                         </div>
                         ${this.renderWhen(task, clock)}
                     </div>
-                    ${this.renderActions(task, key)}
+                    ${actions}
                 </div>
-                ${this.snoozeMenu === key ? html`
-                    <div class="agenda-snooze-menu">
-                        ${SNOOZE_CHOICES.map((choice) => html`
-                            <button class="care-button outlined" @click="${() => this.snooze(task, choice.days)}">
-                                +${localize(this._hass, choice.label)}
-                            </button>`)}
-                    </div>` : nothing}
+                ${renderSnoozeMenu(this._hass, this.snoozeMenu === key, (days) => this.snooze(task, days))}
             </div>`;
     }
 

@@ -1,4 +1,4 @@
-import { CareRow, CareType, Clock, daysUntilCare, isTaskKey } from './model';
+import { CARE_TYPES, CareRow, CareType, Clock, daysUntilCare, isTaskKey, rowKeysFromShowCare } from './model';
 
 export interface RegistryEntity {
   area_id?: string | null;
@@ -45,15 +45,6 @@ export interface GroupedAgenda {
   later: AgendaTask[];
 }
 
-const CARE_ORDER: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
-
-const CARE_TYPE_OF_SHOW_CARE = new Map<string, CareType>([
-  ['care_watering', 'water'],
-  ['care_fertilization', 'fertilize'],
-  ['care_repotting', 'repot'],
-  ['care_pruning', 'prune'],
-]);
-
 /** The plant's own area, else its device's area. */
 export function plantArea(entityId: string, registry: Registry): string | null {
   const entity = registry.entities[entityId];
@@ -94,23 +85,9 @@ export function plantsInScope(entityIds: string[], registry: Registry, scope: Ag
   return entityIds.filter((entityId) => entityId.startsWith('plant.') && inScope(entityId, registry, scope));
 }
 
+/** Light and Soil are advice, not tasks, so the agenda's `show_care` only takes the care types. */
 export function agendaCareTypes(showCare: unknown): Set<CareType> {
-  const valid = [...CARE_TYPE_OF_SHOW_CARE.keys()].join(', ');
-  if (showCare === undefined || showCare === null || (Array.isArray(showCare) && showCare.length === 0)) {
-    return new Set(CARE_ORDER);
-  }
-  if (!Array.isArray(showCare)) {
-    throw new Error(`show_care must be a list of: ${valid}`);
-  }
-  const types = new Set<CareType>();
-  for (const value of showCare) {
-    const careType = CARE_TYPE_OF_SHOW_CARE.get(value);
-    if (careType === undefined) {
-      throw new Error(`Unknown show_care value "${value}". Valid values: ${valid}`);
-    }
-    types.add(careType);
-  }
-  return types;
+  return rowKeysFromShowCare(showCare, CARE_TYPES) as Set<CareType>;
 }
 
 export interface AgendaConfigInput {
@@ -138,9 +115,9 @@ export interface PlantRows {
 
 function careIndex(row: CareRow): number {
   if (isTaskKey(row.key)) {
-    return CARE_ORDER.length;
+    return CARE_TYPES.length;
   }
-  return CARE_ORDER.indexOf(row.key as CareType);
+  return CARE_TYPES.indexOf(row.key as CareType);
 }
 
 /** A custom task shared by several plants is one to-do item: same key, same items. */

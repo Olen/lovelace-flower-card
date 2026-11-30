@@ -1,0 +1,53 @@
+import { HTMLTemplateResult, html, nothing } from 'lit';
+import { CareRow } from './model';
+import { HassLanguageContext, localize } from '../localize/localize';
+
+export const SNOOZE_CHOICES: { days: number; label: string }[] = [
+    { days: 1, label: 'care_snooze_1d' },
+    { days: 3, label: 'care_snooze_3d' },
+    { days: 7, label: 'care_snooze_1w' },
+];
+
+export interface RowActionHandlers {
+    toggleSnoozeMenu: () => void;
+    pressDone: () => void;
+}
+
+function stopped(handler: () => void): (event: Event) => void {
+    // The care card's row head toggles on click; the buttons sit inside it
+    return (event: Event) => {
+        event.stopPropagation();
+        handler();
+    };
+}
+
+/** The ⏰ and Done buttons of a care row, shared by the care card and the agenda. */
+export function renderRowActions(hass: HassLanguageContext, row: CareRow, handlers: RowActionHandlers): HTMLTemplateResult {
+    const snoozeLabel = localize(hass, 'care_snooze');
+    return html`
+        <span class="care-row-actions">
+            ${row.snooze === null ? nothing : html`
+                <button class="care-icon-button" title="${snoozeLabel}" aria-label="${snoozeLabel}"
+                    @click="${stopped(handlers.toggleSnoozeMenu)}">
+                    <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
+                </button>`}
+            ${row.done === null ? nothing : html`
+                <button class="care-button ${row.done.emphasis}" @click="${stopped(handlers.pressDone)}">
+                    ${localize(hass, 'care_done')}
+                </button>`}
+        </span>`;
+}
+
+/** The +1 day / +3 days / +1 week choices under a row whose snooze menu is open. */
+export function renderSnoozeMenu(hass: HassLanguageContext, open: boolean, snooze: (days: number) => void): HTMLTemplateResult | typeof nothing {
+    if (!open) {
+        return nothing;
+    }
+    return html`
+        <div class="care-snooze-menu">
+            ${SNOOZE_CHOICES.map((choice) => html`
+                <button class="care-button outlined" @click="${stopped(() => snooze(choice.days))}">
+                    +${localize(hass, choice.label)}
+                </button>`)}
+        </div>`;
+}

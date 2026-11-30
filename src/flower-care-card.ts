@@ -4,6 +4,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, careStyle } from './care/styles';
 import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { renderRowActions, renderSnoozeMenu } from './care/row-actions';
 import {
     CareInfo,
     CareRow,
@@ -12,8 +13,8 @@ import {
     formatCareDate,
     initiallyExpanded,
     AnyRowKey,
+    isCareType,
     isTaskKey,
-    RowKey,
     rowKeysFromShowCare,
 } from './care/model';
 import { CARE_DISPLAY_TYPES, EntitySuggestion, ExtraBadge, FlowerCareCardConfig, HomeAssistantEntity } from './types/flower-card-types';
@@ -22,13 +23,6 @@ import { CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
 import { getHassLanguage, localize, localizeWith } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
 import { entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
-
-const CARE_ROW_KEYS: RowKey[] = ['water', 'fertilize', 'repot', 'prune'];
-const SNOOZE_CHOICES: { days: number; label: string }[] = [
-    { days: 1, label: 'care_snooze_1d' },
-    { days: 3, label: 'care_snooze_3d' },
-    { days: 7, label: 'care_snooze_1w' },
-];
 
 export function validateCareCardConfig(config: Partial<FlowerCareCardConfig>): FlowerCareCardConfig {
     if (!config.entity) {
@@ -257,7 +251,7 @@ export default class FlowerCareCard extends LitElement {
     }
 
     private renderSubLine(row: CareRow): HTMLTemplateResult | typeof nothing {
-        if (isTaskKey(row.key) || !CARE_ROW_KEYS.includes(row.key)) {
+        if (!isCareType(row.key)) {
             return nothing;
         }
         const parts: string[] = this.readingParts(row);
@@ -299,55 +293,21 @@ export default class FlowerCareCard extends LitElement {
         return html`<div class="care-progress"><div class="${overdue}" style="width: ${row.progress * 100}%"></div></div>`;
     }
 
-    private renderSnoozeButton(row: CareRow): HTMLTemplateResult | typeof nothing {
-        if (row.snooze === null) {
-            return nothing;
-        }
-        return html`
-            <button class="care-icon-button" title="${localize(this._hass, 'care_snooze')}"
-                @click="${(e: Event) => { e.stopPropagation(); this.toggleSnoozeMenu(row.key); }}">
-                <ha-icon .icon="${'mdi:alarm-snooze'}"></ha-icon>
-            </button>`;
-    }
-
-    private renderSnoozeMenu(row: CareRow): HTMLTemplateResult | typeof nothing {
-        if (row.snooze === null || this._snoozeMenuRow !== row.key) {
-            return nothing;
-        }
-        return html`
-            <div class="care-snooze-menu">
-                ${SNOOZE_CHOICES.map((choice) => html`
-                    <button class="care-button outlined" @click="${() => this.snooze(row, choice.days)}">
-                        +${localize(this._hass, choice.label)}
-                    </button>`)}
-            </div>`;
-    }
-
-    private renderDoneButton(row: CareRow): HTMLTemplateResult | typeof nothing {
-        if (row.done === null) {
-            return nothing;
-        }
-        return html`
-            <button class="care-button ${row.done.emphasis}"
-                @click="${(e: Event) => { e.stopPropagation(); this.careTasks.pressDone(row); }}">
-                ${localize(this._hass, 'care_done')}
-            </button>`;
-    }
-
     private renderRow(row: CareRow, clock: Clock): HTMLTemplateResult {
         const expanded = this.isUnfolded(row.key);
+        const actions = renderRowActions(this._hass, row, {
+            toggleSnoozeMenu: () => this.toggleSnoozeMenu(row.key),
+            pressDone: () => this.careTasks.pressDone(row),
+        });
         return html`
             <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
                     <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
-                    <span class="care-row-actions">
-                        ${this.renderSnoozeButton(row)}
-                        ${this.renderDoneButton(row)}
-                    </span>
+                    ${actions}
                 </div>
-                ${this.renderSnoozeMenu(row)}
+                ${renderSnoozeMenu(this._hass, this._snoozeMenuRow === row.key, (days) => this.snooze(row, days))}
                 ${expanded ? html`
                     ${this.renderMoistureBar(row)}
                     ${this.renderProgress(row)}

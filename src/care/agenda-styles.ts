@@ -172,27 +172,11 @@ ha-card {
   border-radius: 8px;
   padding: 0 5px;
 }
-.agenda-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-}
-.agenda-icon-button {
-  background: none;
-  border: none;
-  padding: 4px;
-  cursor: pointer;
-  color: var(--secondary-text-color);
-}
 .care-button.small {
   font-size: 0.8em;
   padding: 2px 10px;
 }
-.agenda-snooze-menu {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
+.agenda-item .care-snooze-menu {
   padding: 0 8px 4px;
 }
 .agenda-empty {
