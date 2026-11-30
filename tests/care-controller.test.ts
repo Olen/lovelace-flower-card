@@ -220,6 +220,27 @@ describe('TodoSubscriptions', () => {
     expect(a.onChange).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps every card listening when one card retries a failed subscription', async () => {
+    const hass = fakeHass();
+    const a = subscriptions('A');
+    const b = subscriptions('B');
+    a.todo.sync(hass, new Set([LIST]));
+    b.todo.sync(hass, new Set([LIST]));
+    hass.subscriptions[0].reject(new Error('CalDAV not ready'));
+    await settle();
+
+    a.todo.sync(hass, new Set([LIST]));
+    expect(hass.subscriptions).toHaveLength(2);
+    hass.subscriptions[1].resolve();
+    hass.subscriptions[1].callback({ items: [item('x')] });
+    expect(a.onChange).toHaveBeenCalledTimes(1);
+    expect(b.onChange).toHaveBeenCalledTimes(1);
+    expect(b.todo.items(LIST)).toEqual([item('x')]);
+
+    b.todo.sync(hass, new Set([LIST]));
+    expect(hass.subscriptions).toHaveLength(2);
+  });
+
   it('does not open a second subscription while the first is still pending', () => {
     const hass = fakeHass();
     const a = subscriptions('A');

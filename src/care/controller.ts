@@ -56,6 +56,8 @@ interface TodoListShare {
     items: TodoItem[];
     listeners: Set<() => void>;
     unsubscribe: Promise<UnsubscribeFunc>;
+    // The latest subscribe was rejected; the next card to sync subscribes again for all listeners
+    failed: boolean;
 }
 
 // One subscription per list for the whole page, shared by every card that shows it
@@ -63,36 +65,39 @@ const todoListShares = new Map<string, TodoListShare>();
 const todoListsWarned = new Set<string>();
 
 function openTodoList(hass: CareHass, list: string, cardName: string): TodoListShare {
-    const share: TodoListShare = {
-        items: [],
-        listeners: new Set(),
-        unsubscribe: hass.connection.subscribeMessage<TodoSubscriptionMessage>(
-            (message) => {
-                // Messages for a list we have just left can still arrive before the unsubscribe lands
-                if (todoListShares.get(list) !== share) {
-                    return;
-                }
-                todoListsWarned.delete(list);
-                share.items = message.items;
-                for (const listener of share.listeners) {
-                    listener();
-                }
-            },
-            { type: 'todo/item/subscribe', entity_id: list },
-        ),
-    };
-    share.unsubscribe.catch((err: unknown) => {
+    const share: TodoListShare = { items: [], listeners: new Set(), unsubscribe: Promise.resolve(() => undefined), failed: false };
+    todoListShares.set(list, share);
+    subscribeTodoList(hass, list, share, cardName);
+    return share;
+}
+
+function subscribeTodoList(hass: CareHass, list: string, share: TodoListShare, cardName: string): void {
+    share.failed = false;
+    const attempt = hass.connection.subscribeMessage<TodoSubscriptionMessage>(
+        (message) => {
+            // Messages for a list we have just left can still arrive before the unsubscribe lands
+            if (todoListShares.get(list) !== share || share.unsubscribe !== attempt) {
+                return;
+            }
+            todoListsWarned.delete(list);
+            share.items = message.items;
+            for (const listener of share.listeners) {
+                listener();
+            }
+        },
+        { type: 'todo/item/subscribe', entity_id: list },
+    );
+    share.unsubscribe = attempt;
+    attempt.catch((err: unknown) => {
         // Warn once per outage: the next sync tries again, and HA sends several updates a second while starting
         if (!todoListsWarned.has(list)) {
             todoListsWarned.add(list);
             console.warn(`${cardName}: Failed to subscribe to ${list}:`, err);
         }
-        if (todoListShares.get(list) === share) {
-            todoListShares.delete(list);
+        if (share.unsubscribe === attempt) {
+            share.failed = true;
         }
     });
-    todoListShares.set(list, share);
-    return share;
 }
 
 function closeTodoList(list: string, share: TodoListShare): void {
@@ -139,6 +144,8 @@ export class TodoSubscriptions {
         let share = todoListShares.get(list);
         if (share === undefined) {
             share = openTodoList(hass, list, this.cardName);
+        } else if (share.failed) {
+            subscribeTodoList(hass, list, share, this.cardName);
         }
         share.listeners.add(this.onChange);
     }
