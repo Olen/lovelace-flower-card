@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateCareCardConfig } from '../src/flower-care-card';
+import { assertCareCardOptions, validateCareCardConfig } from '../src/flower-care-card';
 import { DisplayType, FlowerCareCardConfig } from '../src/types/flower-card-types';
 
 describe('validateCareCardConfig', () => {
@@ -49,5 +49,14 @@ describe('validateCareCardConfig display_type', () => {
   });
   it('rejects an unknown display_type, naming the valid ones', () => {
     expect(() => validateCareCardConfig({ entity: 'plant.x', display_type: 'tiny' as never })).toThrow(/tiny.*full, folded, compact/);
+  });
+});
+
+describe('assertCareCardOptions', () => {
+  it('lets a config without an entity stay in the visual editor', () => {
+    expect(() => assertCareCardOptions({ display_type: 'folded' })).not.toThrow();
+  });
+  it('sends a bad option to YAML with the reason', () => {
+    expect(() => assertCareCardOptions({ show_care: ['care_misting'] })).toThrow(/care_misting/);
   });
 });

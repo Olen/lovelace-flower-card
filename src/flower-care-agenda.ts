@@ -258,9 +258,10 @@ export default class FlowerCareAgenda extends LitElement {
                     ],
                 },
             ],
-            computeLabel: (schema: { name: string }) => {
+            assertConfig: validateAgendaConfig,
+            // Fields left out (title) get HA's own label in the user's language
+            computeLabel: (schema: { name: string }): string | undefined => {
                 const labels: Record<string, string> = {
-                    title: localize({ language }, 'settings_title'),
                     area: localize({ language }, 'settings_area'),
                     floor: localize({ language }, 'settings_floor'),
                     label: localize({ language }, 'settings_label'),
@@ -272,7 +273,7 @@ export default class FlowerCareAgenda extends LitElement {
                     show_tasks: localize({ language }, 'settings_show_tasks'),
                     show_filters: localize({ language }, 'settings_show_filters'),
                 };
-                return labels[schema.name] || schema.name;
+                return labels[schema.name];
             },
         };
     }
