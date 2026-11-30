@@ -42,13 +42,6 @@ export const getConfigFormLanguage = (): string => {
     return document.documentElement?.lang || 'en';
 };
 
-// getConfigForm is static, so it has no hass of its own; read the version from the page
-export const getHaVersion = (): string | undefined => {
-    if (typeof document === 'undefined') return undefined;
-    const root = document.querySelector('home-assistant') as (Element & { hass?: HomeAssistant }) | null;
-    return root?.hass?.config?.version;
-};
-
 // Media source URL handling
 const MEDIA_SOURCE_PREFIX = "media-source://";
 
@@ -100,14 +93,6 @@ export const shouldEnableImageLightbox = (
     resolvedImageUrl: string | undefined,
 ): boolean => !hideImage && !!resolvedImageUrl;
 
-/** True when this HA version composes names from parts (2025.11+). */
-export const supportsNameItems = (version: string | undefined): boolean => {
-    if (!version) return false;
-    const [year, month] = version.split('.').map(Number);
-    if (year > 2025) return true;
-    return year === 2025 && month >= 11;
-};
-
 /** The name HA's own cards show: typed text as is, parts composed by HA, else HA's default name. */
 export const entityDisplayName = (
     hass: HomeAssistant,
@@ -115,17 +100,14 @@ export const entityDisplayName = (
     name?: CardName,
 ): string => {
     if (typeof name === "string" && name) return name;
-    const format = (hass as HomeAssistant & {
-        formatEntityName?: (stateObj: HassEntity, name?: CardName) => string;
-    }).formatEntityName;
-    if (typeof format !== "function") {
-        return stateObj.attributes.friendly_name || stateObj.entity_id;
-    }
+    const namingHass = hass as HomeAssistant & {
+        formatEntityName: (stateObj: HassEntity, name?: CardName) => string;
+    };
     const hasParts = typeof name === "object" && name !== null;
-    if (hasParts && supportsNameItems(hass.config?.version)) {
-        return format(stateObj, name);
+    if (hasParts) {
+        return namingHass.formatEntityName(stateObj, name);
     }
-    return format(stateObj);
+    return namingHass.formatEntityName(stateObj);
 };
 
 /** The battery badge's colour levels, shown in the editor once a battery sensor is chosen. */
@@ -138,10 +120,9 @@ export const batteryLevelFields = () => {
     ];
 };
 
-/** The editor's name field: HA's name picker where it exists (2025.11+), else a text field. */
-export const nameSelector = (version: string | undefined) => {
-    if (supportsNameItems(version)) {
-        return { name: "name", selector: { entity_name: {} }, context: { entity: "entity" } };
-    }
-    return { name: "name", selector: { text: {} } };
-};
+/** The editor's name field: HA's name picker for the chosen entity. */
+export const nameSelector = () => ({
+    name: "name",
+    selector: { entity_name: {} },
+    context: { entity: "entity" },
+});

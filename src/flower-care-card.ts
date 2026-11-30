@@ -24,7 +24,7 @@ import { computeCareDialogState, renderBattery, renderCareDialog, renderExtraBad
 import { CARE_CARD_DOCUMENTATION_URL, CARE_CARD_NAME, getCareAreaFields } from './utils/constants';
 import { getHassLanguage, localize, localizeWith } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
-import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
+import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
 
 /** Checks the options; a config without an entity still passes, so the editor can pick one. */
 export function assertCareCardOptions(config: Partial<FlowerCareCardConfig>): void {
@@ -114,7 +114,7 @@ export default class FlowerCareCard extends LitElement {
                     required: true,
                     selector: { entity: { domain: "plant" } }
                 },
-                nameSelector(getHaVersion()),
+                nameSelector(),
                 {
                     name: "battery_sensor",
                     selector: { entity: { domain: "sensor", device_class: "battery" } }

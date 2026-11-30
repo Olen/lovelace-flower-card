@@ -15,7 +15,7 @@ import { validateExtraBars } from './utils/extra-bars';
 import { CARD_DOCUMENTATION_URL, CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
 import { getHassLanguage, localize } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
-import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
+import { batteryLevelFields, entityDisplayName, getConfigFormLanguage, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
 
 console.info(
     `%c FLOWER-CARD %c ${packageJson.version}`,
@@ -106,7 +106,7 @@ export default class FlowerCard extends LitElement {
                     required: true,
                     selector: { entity: { domain: "plant" } }
                 },
-                nameSelector(getHaVersion()),
+                nameSelector(),
                 {
                     name: "battery_sensor",
                     selector: { entity: { domain: "sensor", device_class: "battery" } }

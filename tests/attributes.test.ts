@@ -683,6 +683,7 @@ describe('renderExtraBadge state text', () => {
       _hass: {
         states: { 'binary_sensor.window': window_open },
         entities: {},
+        formatEntityName: () => 'Window',
         formatEntityState: () => 'Open',
       },
     } as unknown as BadgeHost;

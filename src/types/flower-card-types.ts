@@ -23,7 +23,7 @@ export interface ExtraBadge {
     show_state?: boolean; // Show state value next to icon (default: false)
 }
 
-/** One part of a name, composed by Home Assistant (HA 2025.11+). */
+/** One part of a name, composed by Home Assistant. */
 export type EntityNameItem =
     | { type: 'entity' | 'device' | 'area' | 'floor' }
     | { type: 'text'; text: string };

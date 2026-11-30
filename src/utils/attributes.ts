@@ -91,12 +91,10 @@ export const renderCareDialog = (
 ): HTMLTemplateResult => {
     const language = getHassLanguage(hass);
     const entries = selectCareInfo(attributes, fields, language);
-    // ha-dialog takes its title from header-title; older HA read heading
     return html`
         <ha-dialog
             open
             header-title="${title}"
-            heading="${title}"
             @closed="${() => onClosed()}"
         >
             ${entries.length > 0
@@ -338,12 +336,7 @@ export const renderExtraBadge = (card: BadgeHost, badge: ExtraBadge) => {
                 displayValue = String(attrValue);
             }
         } else {
-            // Use formatEntityAttributeValue if available, otherwise stringify
-            if (card._hass.formatEntityAttributeValue) {
-                displayValue = card._hass.formatEntityAttributeValue(entity, badge.attribute);
-            } else {
-                displayValue = String(attrValue);
-            }
+            displayValue = card._hass.formatEntityAttributeValue(entity, badge.attribute);
         }
     } else {
         // Handle state display

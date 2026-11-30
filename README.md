@@ -415,7 +415,7 @@ Type your own name:
 name: "Living Room Monstera"
 ```
 
-Or, on Home Assistant 2025.11 and later, pick the parts Home Assistant builds the name from, the same way as on its own cards. The same `name` works on every flower card, and each card fills in its own plant's area, device and name:
+Or pick the parts Home Assistant builds the name from, the same way as on its own cards. The same `name` works on every flower card, and each card fills in its own plant's area, device and name:
 
 ```yaml
 name:
@@ -425,7 +425,7 @@ name:
   - type: entity
 ```
 
-The parts are `entity`, `device`, `area`, `floor` and `text`. The card editor offers the same name picker as Home Assistant's own cards. On older versions the card shows Home Assistant's default name instead.
+The parts are `entity`, `device`, `area`, `floor` and `text`. The card editor offers the same name picker as Home Assistant's own cards.
 
 ### Hide Species / Image
 
