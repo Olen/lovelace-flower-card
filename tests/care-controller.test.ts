@@ -584,9 +584,14 @@ describe('CareTasksController', () => {
     tasks.update(hass, PLANT);
     await settle();
 
+    hass.subscriptions[0].resolve();
+
     tasks.update(hass, 'plant.basil');
     expect(tasks.care).toBeUndefined();
     expect(hass.ws).toHaveBeenLastCalledWith({ type: 'plant/get_info', entity_id: 'plant.basil' });
+    await settle();
+    expect(hass.subscriptions[0].unsubscribe).toHaveBeenCalledTimes(1);
+    expect(tasks.care).toEqual(care);
   });
 
   it('removes itself and its midnight timer from the host on dispose', () => {

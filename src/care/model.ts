@@ -213,14 +213,25 @@ function zoneOffsetMs(instant: Date, timeZone: string): number {
   return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
 }
 
-/** The instant the zone's clock next reads 00:00. */
+/** The instant tomorrow starts in the zone: 00:00, or the first minute after a midnight that summer time skips. */
 export function nextMidnight(clock: Clock): Date {
   const today = todayOf(clock);
+  const tomorrow = calendarDay(today) + 1;
   const wallMidnight = Date.UTC(today.year, today.month - 1, today.day + 1);
   const guess = wallMidnight - zoneOffsetMs(new Date(wallMidnight), clock.timeZone);
   const corrected = wallMidnight - zoneOffsetMs(new Date(guess), clock.timeZone);
-  // The two differ when a DST change falls between them; the later one is on tomorrow's date
-  return new Date(Math.max(guess, corrected));
+  // The two differ when a DST change falls between them; either may be the one on tomorrow's date
+  const candidates = [guess, corrected].sort((a, b) => a - b).map((ms) => new Date(ms));
+  const onTomorrow = candidates.filter((candidate) => calendarDay(wallClockIn(candidate, clock.timeZone)) === tomorrow);
+  const atMidnight = onTomorrow.find((candidate) => {
+    const wall = wallClockIn(candidate, clock.timeZone);
+    return wall.hour === 0 && wall.minute === 0;
+  });
+  const start = atMidnight ?? onTomorrow[0];
+  if (start === undefined) {
+    throw new Error(`No day after ${clock.now.toISOString()} in ${clock.timeZone}`);
+  }
+  return start;
 }
 
 export function careOfItem(item: TodoItem, plantEntityId: string, separator: string): CareType | null {

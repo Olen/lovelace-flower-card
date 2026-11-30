@@ -529,6 +529,8 @@ export class CareTasksController implements ReactiveController {
         this.plant = plant;
         this.care = undefined;
         this.readings = {};
+        // The old plant's list would otherwise stay subscribed until the new plant's info arrives
+        this.todo.close();
         if (plant !== undefined && this.host.isConnected) {
             plantInfoCache.listen(plant, this.onPlantInfo);
         }

@@ -549,6 +549,16 @@ describe('msUntilMidnight', () => {
     expect(msUntilMidnight(at('2026-03-28T23:00:00Z', 'Europe/Oslo'))).toBe(23 * 3600000);
   });
 
+  it('fires at midnight, not an hour later, on the day summer time ends far east of UTC', () => {
+    // Auckland leaves summer time on 2026-04-05 at 03:00; midnight is still +13
+    expect(msUntilMidnight(at('2026-04-04T00:00:00Z', 'Pacific/Auckland'))).toBe(11 * 3600000);
+  });
+
+  it('starts the day at the midnight the clock shows twice', () => {
+    // Chile turns 00:00 back to 23:00 on 2026-04-05: the 5th starts at the second 00:00
+    expect(msUntilMidnight(at('2026-04-04T15:00:00Z', 'America/Santiago'))).toBe(13 * 3600000);
+  });
+
   it('skips a midnight that summer time jumps over', () => {
     // Chile moves 00:00 to 01:00 on 2026-09-06: the next day starts at 01:00
     expect(msUntilMidnight(at('2026-09-05T15:00:00Z', 'America/Santiago'))).toBe(13 * 3600000);
