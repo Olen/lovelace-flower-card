@@ -32,6 +32,8 @@ export type RowStatus =
 export interface DoneAction {
   uids: string[];
   emphasis: 'outlined' | 'solid';
+  /** The sensor normally closes this item, so Done always asks first. */
+  sensor: boolean;
 }
 
 export interface TaskInfo {
@@ -238,18 +240,29 @@ export function careDatesFromStates(care: CareInfo | null, states: Record<string
   return dates;
 }
 
+/** The question to ask before completing the row: a localisation key and the date it names. */
 export interface DoneConfirmation {
+  key: string;
   date: string | null;
 }
 
 export function doneConfirmation(row: CareRow): DoneConfirmation | null {
-  if (row.done === null || row.done.emphasis !== 'outlined') {
+  if (row.done === null) {
     return null;
   }
-  if (row.status.kind === 'due') {
-    return { date: row.status.date };
+  if (row.done.sensor) {
+    if (row.key !== 'water' && row.key !== 'fertilize') {
+      throw new Error(`No sensor closes the ${row.key} row`);
+    }
+    return { key: `care_confirm_sensor_${row.key}`, date: null };
   }
-  return { date: null };
+  if (row.done.emphasis === 'solid') {
+    return null;
+  }
+  if (row.status.kind !== 'due') {
+    throw new Error(`An outlined Done on the ${row.key} row needs a due date`);
+  }
+  return { key: 'care_confirm_early', date: row.status.date };
 }
 
 export interface StatusLabel {
@@ -490,8 +503,10 @@ function buildCareTypeRow(
   const uids = openItems.map((item) => item.uid);
 
   let done: DoneAction | null = null;
-  if (hasList && mode === 'interval' && hasOpenItems) {
-    done = { uids, emphasis: overdueOrToday ? 'solid' : 'outlined' };
+  if (hasList && hasOpenItems && mode === 'interval') {
+    done = { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false };
+  } else if (hasList && hasOpenItems && mode === 'sensor') {
+    done = { uids, emphasis: 'outlined', sensor: true };
   }
 
   let snooze: CareRow['snooze'] = null;
@@ -693,7 +708,7 @@ export function buildTaskRows(input: CareRowInput, now: Date): CareRow[] {
       lastDone: newestCompleted(group.completed),
       intervalDays: null,
       texts: [],
-      done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined' },
+      done: { uids, emphasis: overdueOrToday ? 'solid' : 'outlined', sensor: false },
       snooze: withinSnoozeWindow(due, now) ? { uids, due } : null,
       progress: null,
       reading: null,

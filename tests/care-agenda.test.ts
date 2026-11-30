@@ -175,14 +175,15 @@ describe('grouping', () => {
 });
 
 describe('bulkWaterTasks and agendaSummary', () => {
-  const done = { done: { uids: ['x'], emphasis: 'solid' as const } };
+  const done = { done: { uids: ['x'], emphasis: 'solid' as const, sensor: false } };
   it('takes only due or overdue schedule water tasks', () => {
     const tasks = [
       task('a', -1, null, 'water', done),
       task('b', 0, null, 'water', done),
-      task('c', 1, null, 'water', { done: { uids: ['y'], emphasis: 'outlined' } }),
+      task('c', 1, null, 'water', { done: { uids: ['y'], emphasis: 'outlined', sensor: false } }),
       task('d', 0, null, 'water'),
       task('e', 0, null, 'fertilize', done),
+      task('f', 0, null, 'water', { done: { uids: ['z'], emphasis: 'outlined', sensor: true } }),
     ];
     expect(bulkWaterTasks(tasks).map((t) => t.name)).toEqual(['a', 'b']);
   });
@@ -194,12 +195,12 @@ describe('bulkWaterTasks and agendaSummary', () => {
 });
 
 describe('custom tasks in the agenda', () => {
-  const done = { uids: ['c1'], emphasis: 'solid' as const };
+  const done = { uids: ['c1'], emphasis: 'solid' as const, sensor: false };
   const cistern = () => row('task:fill_cistern' as RowKey, { kind: 'due_today' }, {
     done, task: { slug: 'fill_cistern', summary: 'Fill cistern', plants: ['plant.basil', 'plant.chili'] },
   });
   const plants: PlantRows[] = [
-    { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [cistern(), row('water', { kind: 'due_today' }, { done: { uids: ['w1'], emphasis: 'solid' } })] },
+    { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [cistern(), row('water', { kind: 'due_today' }, { done: { uids: ['w1'], emphasis: 'solid', sensor: false } })] },
     { plant: 'plant.chili', name: 'Chili', area: 'stue', rows: [cistern()] },
   ];
 

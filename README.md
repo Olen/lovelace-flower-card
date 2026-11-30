@@ -239,7 +239,7 @@ The advice comes from [OpenPlantbook](https://open.plantbook.io/) and is shown a
 
 How a task row behaves depends on how the plant is set up. You choose with the plant's **"Use … as problem trigger"** checkboxes and the intervals under **Care tasks**. The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks-preview) explains the details.
 
-- **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. There is no **Done** button: the task closes by itself when the sensor sees that you watered or fertilized.
+- **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. The task closes by itself when the sensor sees that you watered or fertilized. The **Done** button is always outlined here and asks first ("The sensor has not seen a watering. Mark as done anyway?"), for the times the sensor missed it.
 - **On a schedule** (checkbox unchecked, interval set): the row shows when the next task is due, with a bar running from the last time it was done to the due date, and a **Done** button.
   - A **solid** button means the task is due or overdue. Press it when you have done the job.
   - An **outlined** button means it is not due yet. Pressing it asks first, so a stray tap doesn't log a job you haven't done.
@@ -304,7 +304,7 @@ area: stue        # leave out for the whole home
 
 > **Note:** Like the flower care card, the agenda needs [Plant Monitor](https://github.com/Olen/homeassistant-plant) **2026.12 or newer**.
 
-Each row shows the plant, the task and when it is due. Tap the plant to open it. The rows behave as on the [flower care card](#-flower-care-card): a **Done** button for tasks on a schedule (outlined and asking first when not due yet), no button for tasks the sensor closes by itself, the ⏰ snooze button when the task is due within two days, and a red background when a task is due, overdue, or the plant has a problem. A predicted watering is shown in italics and has no button: it is not a task, but it puts the week's watering in one list.
+Each row shows the plant, the task and when it is due. Tap the plant to open it. The rows behave as on the [flower care card](#-flower-care-card): a **Done** button for tasks on a schedule (outlined and asking first when not due yet), an outlined one that always asks for tasks the sensor closes by itself, the ⏰ snooze button when the task is due within two days, and a red background when a task is due, overdue, or the plant has a problem. A predicted watering is shown in italics and has no button: it is not a task, but it puts the week's watering in one list.
 
 An [extra task](#extra-tasks) that belongs to several plants is listed once, with all their names, under the first plant's room.
 

@@ -252,7 +252,7 @@ export function groupByArea(tasks: AgendaTask[], horizon: number, areaName: (are
 
 /** Schedule water tasks that are due or overdue: the ones "Water all" completes. */
 export function bulkWaterTasks(tasks: AgendaTask[]): AgendaTask[] {
-  return tasks.filter((task) => task.row.key === 'water' && task.row.done !== null && task.days <= 0);
+  return tasks.filter((task) => task.row.key === 'water' && task.row.done !== null && !task.row.done.sensor && task.days <= 0);
 }
 
 export interface AgendaSummary {

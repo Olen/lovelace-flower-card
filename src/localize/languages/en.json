@@ -56,6 +56,8 @@
   "care_card_name": "Flower care card",
   "care_confirm_early": "Not due until {date}. Mark as done now?",
   "care_confirm_early_undated": "Not due yet. Mark as done now?",
+  "care_confirm_sensor_water": "The sensor has not seen a watering. Mark as done anyway?",
+  "care_confirm_sensor_fertilize": "The sensor has not seen a fertilizing. Mark as done anyway?",
   "care_confirm_done": "Mark as done",
   "care_cancel": "Cancel",
   "care_snooze": "Snooze",

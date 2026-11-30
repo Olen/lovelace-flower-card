@@ -56,6 +56,8 @@
   "care_card_name": "Flower-Care-Karte",
   "care_confirm_early": "Erst am {date} fällig. Jetzt als erledigt markieren?",
   "care_confirm_early_undated": "Noch nicht fällig. Jetzt als erledigt markieren?",
+  "care_confirm_sensor_water": "Der Sensor hat kein Gießen erkannt. Trotzdem als erledigt markieren?",
+  "care_confirm_sensor_fertilize": "Der Sensor hat kein Düngen erkannt. Trotzdem als erledigt markieren?",
   "care_confirm_done": "Als erledigt markieren",
   "care_cancel": "Abbrechen",
   "care_snooze": "Verschieben",
