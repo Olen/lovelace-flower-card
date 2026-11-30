@@ -308,7 +308,7 @@ export default class FlowerCareCard extends LitElement {
                     <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
                     ${actions}
                 </div>
-                ${renderSnoozeMenu(this._hass, this._snoozeMenuRow === row.key, (days) => this.snooze(row, days))}
+                ${renderSnoozeMenu(this._hass, row, this._snoozeMenuRow === row.key, (days) => this.snooze(row, days))}
                 ${expanded ? html`
                     ${this.renderMoistureBar(row)}
                     ${this.renderProgress(row)}

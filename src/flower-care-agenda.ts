@@ -401,7 +401,7 @@ export default class FlowerCareAgenda extends LitElement {
                     </div>
                     ${actions}
                 </div>
-                ${renderSnoozeMenu(this._hass, this.snoozeMenu === key, (days) => this.snooze(task, days))}
+                ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, (days) => this.snooze(task, days))}
             </div>`;
     }
 

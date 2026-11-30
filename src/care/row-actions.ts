@@ -24,6 +24,10 @@ function stopped(handler: () => void): (event: Event) => void {
 /** Makes a clickable element answer Enter and Space the way a button does. */
 export function onActivateKey(handler: () => void): (event: KeyboardEvent) => void {
     return (event: KeyboardEvent) => {
+        // Keys pressed on a nested button bubble up here; those belong to the button
+        if (event.target !== event.currentTarget) {
+            return;
+        }
         if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
             handler();
@@ -49,8 +53,9 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
 }
 
 /** The +1 day / +3 days / +1 week choices under a row whose snooze menu is open. */
-export function renderSnoozeMenu(hass: HassLanguageContext, open: boolean, snooze: (days: number) => void): HTMLTemplateResult | typeof nothing {
-    if (!open) {
+export function renderSnoozeMenu(hass: HassLanguageContext, row: CareRow, open: boolean, snooze: (days: number) => void): HTMLTemplateResult | typeof nothing {
+    // The row may have lost its snooze (Done, or an update) while the menu was open
+    if (!open || row.snooze === null) {
         return nothing;
     }
     return html`
