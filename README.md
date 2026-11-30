@@ -283,7 +283,7 @@ A task without a due date counts as due now: the plant always dates its own task
 
 ### Snooze
 
-A row with an open task has a ⏰ button. The button appears when the task is due within two days or overdue. It moves the task's due date by 1 day, 3 days or 1 week, counted from today if the task is overdue. Nothing else changes: the task stays in your to-do list with the new date.
+A row with an open task has a ⏰ button. The button appears when the task is due within two days or overdue. It moves the task's due date by 1 day, 3 days or 1 week, counted from today if the task is overdue, or to a date you pick (handy for a plant resting over winter). Nothing else changes: the task stays in your to-do list with the new date.
 
 ### Extra tasks
 

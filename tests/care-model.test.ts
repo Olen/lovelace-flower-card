@@ -14,6 +14,8 @@ import {
   Clock,
   dueInDays,
   doneConfirmation,
+  dueUpdateOn,
+  earliestSnoozeDate,
   formatCareDate,
   initiallyExpanded,
   careHeaderDisplayType,
@@ -511,6 +513,25 @@ describe('snoozedDue', () => {
 
   it('counts from today without a due', () => {
     expect(snoozedDue(null, 7, clock)).toBe('2026-11-30');
+  });
+});
+
+describe('dueUpdateOn', () => {
+  it('moves a dated item to the date and a timed one to the same time on that date', () => {
+    expect(dueUpdateOn('2026-11-20', '2027-03-15', clock)).toEqual({ due_date: '2027-03-15' });
+    // 10:00 in Oslo is 09:00 UTC in winter and 08:00 UTC in summer
+    expect(dueUpdateOn('2026-11-20T10:00:00+01:00', '2027-04-01', clock)).toEqual({ due_datetime: '2027-04-01T08:00:00.000Z' });
+  });
+
+  it('refuses a value that is not a date', () => {
+    expect(() => dueUpdateOn('2026-11-20', '', clock)).toThrow('Not a date');
+  });
+});
+
+describe('earliestSnoozeDate', () => {
+  it('is tomorrow in Home Assistant\'s zone', () => {
+    // 23:30 UTC is already the 24th in Oslo
+    expect(earliestSnoozeDate({ now: new Date('2026-11-23T23:30:00Z'), timeZone: 'Europe/Oslo' })).toBe('2026-11-25');
   });
 });
 

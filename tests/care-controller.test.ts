@@ -12,6 +12,7 @@ import {
   PlantInfoCache,
   pressCareDone,
   snoozeCareRow,
+  snoozeCareRowUntil,
   TodoSubscriptions,
 } from '../src/care/controller';
 import { CareRow, Clock, TodoItem } from '../src/care/model';
@@ -474,6 +475,21 @@ describe('snoozeCareRow', () => {
 
   it('refuses a row without snooze', () => {
     expect(() => snoozeCareRow(fakeHass(), LIST, waterRow({ snooze: null }), 1, 'A')).toThrow('water');
+  });
+});
+
+describe('snoozeCareRowUntil', () => {
+  it('moves every open item to the picked date, keeping the time of a timed one', () => {
+    const hass = fakeHass();
+    const items = [
+      { uid: 'a', due: '2026-11-23' },
+      { uid: 'b', due: '2026-11-23T17:00:00+01:00' },
+    ];
+    snoozeCareRowUntil(hass, LIST, waterRow({ snooze: { items, due: '2026-11-23' } }), '2027-03-01', 'A');
+    expect(hass.callService.mock.calls.map((call) => call[2])).toEqual([
+      { item: 'a', due_date: '2027-03-01' },
+      { item: 'b', due_datetime: '2027-03-01T16:00:00.000Z' },
+    ]);
   });
 });
 

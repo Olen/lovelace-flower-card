@@ -137,7 +137,7 @@ Plant already has per-plant checkboxes "Use … as problem trigger". They now al
 ### Row extras (Olen: all four)
 
 - **Progress bar on schedule rows:** from last done to due, like the moisture bar on Water. Only in interval mode with both a last-done date and a due date; full and red when overdue.
-- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`; `due_datetime` keeping the time when the item has one) to the later of today and the current due date, plus the chosen days. Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
+- **Snooze:** rows with an open item that is overdue, due today or due within 2 days (either mode, list required; Olen) get a ⏰ button with +1 day, +3 days and +1 week. It moves the item's due date with `todo.update_item` (`due_date`; `due_datetime` keeping the time when the item has one) to the later of today and the current due date, plus the chosen days. A fourth entry, a date field with **Set**, moves it to a picked date from tomorrow on (dormancy over winter); a native `<input type="date">`, since HA's `ha-date-input` is not in the app chunk. Stateless: only the item changes. *(Claude's call on the choices and the base date.)*
 - **Midnight refresh:** the card re-renders when the date changes in Home Assistant's time zone (`hass.config.time_zone`), so "due tomorrow" becomes "due today" without waiting for a state change. The same zone decides "today" for due dates, progress and snooze, whatever zone the browser is in (plant reduces dates to its own zone).
 
 ### Red rows

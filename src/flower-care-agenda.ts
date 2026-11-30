@@ -15,6 +15,7 @@ import {
     PlantInfoListener,
     pressCareDone,
     snoozeCareRow,
+    snoozeCareRowUntil,
     TodoSubscriptions,
 } from './care/controller';
 import { alertClasses, buildCareRows, buildTaskRows, careDatesFromStates, CARE_TYPES, CareInfo, CareType, Clock, showCareValueOf } from './care/model';
@@ -351,6 +352,11 @@ export default class FlowerCareAgenda extends LitElement {
         this.snoozeMenu = null;
     }
 
+    private snoozeUntil(task: AgendaTask, date: string): void {
+        snoozeCareRowUntil(this._hass, this.listOf(task), task.row, date, CARD_LABEL);
+        this.snoozeMenu = null;
+    }
+
     private toggleFilterArea(area: string): void {
         this.filterArea = this.filterArea === area ? null : area;
     }
@@ -401,7 +407,10 @@ export default class FlowerCareAgenda extends LitElement {
                     </div>
                     ${actions}
                 </div>
-                ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, (days) => this.snooze(task, days))}
+                ${renderSnoozeMenu(this._hass, task.row, this.snoozeMenu === key, clock, {
+                    snooze: (days) => this.snooze(task, days),
+                    snoozeUntil: (date) => this.snoozeUntil(task, date),
+                })}
             </div>`;
     }
 

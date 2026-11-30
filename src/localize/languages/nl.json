@@ -66,6 +66,8 @@
   "care_snooze_1d": "1 dag",
   "care_snooze_3d": "3 dagen",
   "care_snooze_1w": "1 week",
+  "care_snooze_pick": "Kies een datum…",
+  "care_snooze_set": "Instellen",
   "care_reading_moisture": "Bodemvochtigheid {value} {unit}",
   "care_reading_conductivity": "Geleidbaarheid {value} {unit}",
   "care_reading_min": "min. {min}",

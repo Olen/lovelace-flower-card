@@ -66,6 +66,8 @@
   "care_snooze_1d": "1 Tag",
   "care_snooze_3d": "3 Tage",
   "care_snooze_1w": "1 Woche",
+  "care_snooze_pick": "Datum wählen…",
+  "care_snooze_set": "Festlegen",
   "care_reading_moisture": "Bodenfeuchtigkeit {value} {unit}",
   "care_reading_conductivity": "Leitfähigkeit {value} {unit}",
   "care_reading_min": "min. {min}",

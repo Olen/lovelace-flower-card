@@ -8,12 +8,15 @@ import {
     CareRow,
     Clock,
     doneConfirmation,
+    DueUpdate,
+    dueUpdateOn,
     formatCareDate,
     isTaskKey,
     msUntilMidnight,
     Readings,
     readingsFromPlantInfo,
     snoozedDueUpdate,
+    SnoozeItem,
     statusLabel,
     TodoItem,
 } from './model';
@@ -415,17 +418,27 @@ export function completeCareRow(hass: CareHass, list: string, row: CareRow, card
     }
 }
 
-export function snoozeCareRow(hass: CareHass, list: string, row: CareRow, days: number, cardName: string): void {
+/** Moves every open item of the row to the due date `dueOf` gives it. */
+function moveCareRow(hass: CareHass, list: string, row: CareRow, dueOf: (item: SnoozeItem, clock: Clock) => DueUpdate, cardName: string): void {
     const snooze = row.snooze;
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
     }
     const clock = careClock(hass);
     for (const item of snooze.items) {
-        const due = snoozedDueUpdate(item.due, days, clock);
+        const due = dueOf(item, clock);
         hass.callService('todo', 'update_item', { item: item.uid, ...due }, { entity_id: list })
             .catch((err: unknown) => console.warn(`${cardName}: Failed to snooze ${row.key}:`, err));
     }
+}
+
+export function snoozeCareRow(hass: CareHass, list: string, row: CareRow, days: number, cardName: string): void {
+    moveCareRow(hass, list, row, (item, clock) => snoozedDueUpdate(item.due, days, clock), cardName);
+}
+
+/** Moves the row's open items to the date (YYYY-MM-DD), keeping the time of a timed item. */
+export function snoozeCareRowUntil(hass: CareHass, list: string, row: CareRow, date: string, cardName: string): void {
+    moveCareRow(hass, list, row, (item, clock) => dueUpdateOn(item.due, date, clock), cardName);
 }
 
 /** Care state for one plant: the care block, its to-do items, Done, snooze and the early-Done dialog. */
@@ -538,6 +551,10 @@ export class CareTasksController implements ReactiveController {
 
     snooze(row: CareRow, days: number): void {
         snoozeCareRow(this.requireHass(), this.list(row), row, days, this.cardName);
+    }
+
+    snoozeUntil(row: CareRow, date: string): void {
+        snoozeCareRowUntil(this.requireHass(), this.list(row), row, date, this.cardName);
     }
 
     closeDialogs(): void {

@@ -318,15 +318,26 @@ function instantOf(wall: WallClock, timeZone: string): Date {
 
 export type DueUpdate = { due_date: string } | { due_datetime: string };
 
-/** What `todo.update_item` gets after a snooze: a date for a dated item, a datetime keeping the time for a timed one. */
-export function snoozedDueUpdate(currentDue: string | null, days: number, clock: Clock): DueUpdate {
-  const date = snoozedDue(currentDue, days, clock);
+/** What `todo.update_item` gets to move an item to the date: a date for a dated item, a datetime keeping the time for a timed one. */
+export function dueUpdateOn(currentDue: string | null, date: string, clock: Clock): DueUpdate {
+  if (!DATE_ONLY.test(date)) {
+    throw new Error(`Not a date: ${date}`);
+  }
   if (currentDue === null || DATE_ONLY.test(currentDue)) {
     return { due_date: date };
   }
   const [year, month, day] = date.split('-').map(Number);
   const time = wallClockIn(new Date(currentDue), clock.timeZone);
   return { due_datetime: instantOf({ ...time, year, month, day }, clock.timeZone).toISOString() };
+}
+
+export function snoozedDueUpdate(currentDue: string | null, days: number, clock: Clock): DueUpdate {
+  return dueUpdateOn(currentDue, snoozedDue(currentDue, days, clock), clock);
+}
+
+/** The earliest date a snooze can pick: tomorrow, as a snooze to today would leave the row red. */
+export function earliestSnoozeDate(clock: Clock): string {
+  return formatCalendarDay(calendarDay(todayOf(clock)) + 1);
 }
 
 export function msUntilMidnight(clock: Clock): number {

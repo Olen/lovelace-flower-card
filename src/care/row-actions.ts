@@ -1,5 +1,5 @@
 import { HTMLTemplateResult, html, nothing } from 'lit';
-import { CareRow } from './model';
+import { CareRow, Clock, earliestSnoozeDate } from './model';
 import { HassLanguageContext, localize } from '../localize/localize';
 
 export const SNOOZE_CHOICES: { days: number; label: string }[] = [
@@ -52,17 +52,43 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
         </span>`;
 }
 
-/** The +1 day / +3 days / +1 week choices under a row whose snooze menu is open. */
-export function renderSnoozeMenu(hass: HassLanguageContext, row: CareRow, open: boolean, snooze: (days: number) => void): HTMLTemplateResult | typeof nothing {
+export interface SnoozeMenuHandlers {
+    snooze: (days: number) => void;
+    snoozeUntil: (date: string) => void;
+}
+
+function submitDate(snoozeUntil: (date: string) => void): (event: SubmitEvent) => void {
+    return (event: SubmitEvent) => {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const input = form.elements.namedItem('date') as HTMLInputElement;
+        snoozeUntil(input.value);
+    };
+}
+
+/** The +1 day / +3 days / +1 week choices and a date field under a row whose snooze menu is open. */
+export function renderSnoozeMenu(
+    hass: HassLanguageContext,
+    row: CareRow,
+    open: boolean,
+    clock: Clock,
+    handlers: SnoozeMenuHandlers,
+): HTMLTemplateResult | typeof nothing {
     // The row may have lost its snooze (Done, or an update) while the menu was open
     if (!open || row.snooze === null) {
         return nothing;
     }
+    // A native date field: HA's own date picker is not loaded on every dashboard
     return html`
         <div class="care-snooze-menu">
             ${SNOOZE_CHOICES.map((choice) => html`
-                <button class="care-button outlined" @click="${stopped(() => snooze(choice.days))}">
+                <button class="care-button outlined" @click="${stopped(() => handlers.snooze(choice.days))}">
                     +${localize(hass, choice.label)}
                 </button>`)}
+            <form class="care-snooze-date" @submit="${submitDate(handlers.snoozeUntil)}">
+                <input type="date" name="date" required min="${earliestSnoozeDate(clock)}"
+                    aria-label="${localize(hass, 'care_snooze_pick')}" title="${localize(hass, 'care_snooze_pick')}">
+                <button type="submit" class="care-button outlined">${localize(hass, 'care_snooze_set')}</button>
+            </form>
         </div>`;
 }

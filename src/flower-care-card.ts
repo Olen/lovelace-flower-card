@@ -222,6 +222,11 @@ export default class FlowerCareCard extends LitElement {
         this._snoozeMenuRow = null;
     }
 
+    private snoozeUntil(row: CareRow, date: string): void {
+        this.careTasks.snoozeUntil(row, date);
+        this._snoozeMenuRow = null;
+    }
+
     openCareDialog(badge: ExtraBadge): void {
         const { open, fields, title } = computeCareDialogState(badge, getHassLanguage(this._hass));
         this._careDialogFields = fields;
@@ -311,7 +316,10 @@ export default class FlowerCareCard extends LitElement {
                     </div>
                     ${actions}
                 </div>
-                ${renderSnoozeMenu(this._hass, row, this._snoozeMenuRow === row.key, (days) => this.snooze(row, days))}
+                ${renderSnoozeMenu(this._hass, row, this._snoozeMenuRow === row.key, clock, {
+                    snooze: (days) => this.snooze(row, days),
+                    snoozeUntil: (date) => this.snoozeUntil(row, date),
+                })}
                 ${expanded ? html`
                     ${this.renderMoistureBar(row)}
                     ${this.renderProgress(row)}
