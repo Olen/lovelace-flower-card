@@ -48,6 +48,7 @@
   "care_status_due_tomorrow": "morgen fällig ({date})",
   "care_status_due_today": "heute fällig",
   "care_status_snoozed": "zurückgestellt bis {date}",
+  "care_status_awaiting_sensor": "erledigt am {date} · wartet auf den Sensor",
   "care_status_overdue": "{n} Tage überfällig",
   "care_status_overdue_one": "1 Tag überfällig",
   "care_last": "Zuletzt {date}",

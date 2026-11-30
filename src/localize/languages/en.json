@@ -48,6 +48,7 @@
   "care_status_due_tomorrow": "due tomorrow ({date})",
   "care_status_due_today": "due today",
   "care_status_snoozed": "snoozed until {date}",
+  "care_status_awaiting_sensor": "done {date} · waiting for the sensor",
   "care_status_overdue": "{n} days late",
   "care_status_overdue_one": "1 day late",
   "care_last": "Last {date}",

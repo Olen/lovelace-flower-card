@@ -38,7 +38,9 @@ export type RowStatus =
   // The plant reports a problem, but the open item is due later: someone moved it on purpose
   | { kind: 'snoozed'; days: number; date: string }
   | { kind: 'due_today' }
-  | { kind: 'overdue'; days: number };
+  | { kind: 'overdue'; days: number }
+  // The plant still reports a problem, but the care was recorded lately: the sensor has not caught up yet
+  | { kind: 'awaiting_sensor'; date: string };
 
 /** Red for something to do now, yellow for a problem that has been snoozed. */
 export type AlertLevel = 'error' | 'warning' | null;
@@ -105,6 +107,8 @@ export interface CareRowInput {
 }
 
 export const SNOOZE_WINDOW_DAYS = 2;
+// How long care recorded by hand keeps a sensor problem yellow instead of red
+export const RECENT_CARE_DAYS = 7;
 
 /** The built-in care types, in row order. */
 export const CARE_TYPES: CareType[] = ['water', 'fertilize', 'repot', 'prune'];
@@ -464,6 +468,8 @@ export function statusLabel(status: RowStatus, clock: Clock): StatusLabel | null
       return { key: 'care_status_due', n: status.days, date: status.date };
     case 'snoozed':
       return { key: 'care_status_snoozed', date: status.date };
+    case 'awaiting_sensor':
+      return { key: 'care_status_awaiting_sensor', date: status.date };
     case 'due_today':
       return { key: 'care_status_due_today' };
     case 'overdue':
@@ -558,11 +564,23 @@ function statusOfDue(due: string, clock: Clock): RowStatus {
   return { kind: 'due', days, date };
 }
 
+/** A problem with no open item is due today, unless the care was recorded within RECENT_CARE_DAYS. */
+function problemStatus(lastDone: string | null, clock: Clock): RowStatus {
+  if (lastDone === null) {
+    return { kind: 'due_today' };
+  }
+  const doneDay = dayOf(lastDone, clock.timeZone);
+  if (calendarDay(todayOf(clock)) - doneDay > RECENT_CARE_DAYS) {
+    return { kind: 'due_today' };
+  }
+  return { kind: 'awaiting_sensor', date: formatCalendarDay(doneDay) };
+}
+
 function alertLevelOf(status: RowStatus): AlertLevel {
   if (status.kind === 'overdue' || status.kind === 'due_today') {
     return 'error';
   }
-  if (status.kind === 'snoozed') {
+  if (status.kind === 'snoozed' || status.kind === 'awaiting_sensor') {
     return 'warning';
   }
   return null;
@@ -713,7 +731,7 @@ function buildCareTypeRow(
       status = { kind: 'snoozed', days: status.days, date: status.date };
     }
   } else if (problems.has(key)) {
-    status = { kind: 'due_today' };
+    status = problemStatus(lastDone, clock);
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
   }
@@ -808,6 +826,7 @@ export function daysUntilCare(row: CareRow, clock: Clock): number | null {
       return row.status.days;
     case 'prediction':
       return predictionDays(row.status.at, clock);
+    case 'awaiting_sensor':
     case 'none':
       return null;
   }

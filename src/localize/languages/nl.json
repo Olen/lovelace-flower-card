@@ -48,6 +48,7 @@
   "care_status_due_tomorrow": "morgen ({date})",
   "care_status_due_today": "vandaag",
   "care_status_snoozed": "uitgesteld tot {date}",
+  "care_status_awaiting_sensor": "gedaan op {date} · wacht op de sensor",
   "care_status_overdue": "{n} dagen te laat",
   "care_status_overdue_one": "1 dag te laat",
   "care_last": "Laatst {date}",

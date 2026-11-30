@@ -17,6 +17,7 @@ import {
   doneConfirmation,
   dueUpdateOn,
   earliestSnoozeDate,
+  daysUntilCare,
   formatCareDate,
   initiallyExpanded,
   careHeaderDisplayType,
@@ -305,6 +306,33 @@ describe('buildCareRows fertilize', () => {
       expect(fertilize.alert).toBe('error');
       expect(fertilize.done).toBeNull();
     }
+  });
+
+  it('a conductivity problem right after fertilizing by hand waits for the sensor, in yellow', () => {
+    const fertilize = row(
+      buildCareRows(input({
+        care: careInfo({ fertilize: 'sensor' }),
+        attributes: problems('conductivity'),
+        lastDone: { fertilize: '2026-11-21T18:09:44+01:00' },
+      }), clock),
+      'fertilize',
+    );
+    expect(fertilize.status).toEqual({ kind: 'awaiting_sensor', date: '2026-11-21' });
+    expect(fertilize.alert).toBe('warning');
+    expect(daysUntilCare(fertilize, clock)).toBeNull();
+  });
+
+  it('a conductivity problem long after the last fertilizing is due today again', () => {
+    const fertilize = row(
+      buildCareRows(input({
+        care: careInfo({ fertilize: 'sensor' }),
+        attributes: problems('conductivity'),
+        lastDone: { fertilize: '2026-11-15T10:00:00+01:00' },
+      }), clock),
+      'fertilize',
+    );
+    expect(fertilize.status).toEqual({ kind: 'due_today' });
+    expect(fertilize.alert).toBe('error');
   });
 
   it('collects every open item of the type for Done', () => {
