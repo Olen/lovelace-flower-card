@@ -36,14 +36,14 @@ Each row: plant image (round), plant name, care type with icon, status. In "whol
 
 ## Grouping
 
-- `group_by: due` (default): Overdue, Today, Tomorrow, This week (2 … `days`). Rows within a group soonest first, ties in care-type order then plant name.
+- `group_by: due` (default): Today (overdue tasks first, as both need doing now), Tomorrow, This week (2 … `days`). Rows within a group soonest first, ties in care-type order then plant name.
 - `group_by: area`: one block per area, sorted by area name, plants without an area last ("No area"); soonest first within each.
 - `days` (default 7): the horizon. Tasks further out fold into "N more later · show", which becomes "· hide" once shown. The visual editor offers 1–60 days; YAML takes any whole number ≥ 1.
 - Under the groups, a folded "Completed today (N) · show" lists the items completed today in Home Assistant's zone (same scope, `show_care` and `show_tasks`; a shared custom task once). Lists without completion times give no such line.
 
 ## Bulk Done
 
-"Water all N" in the Overdue and Today groups (group by due) or in an area's header (group by area), when there are at least two **schedule water tasks that are due or overdue**. It completes those items as their own Done buttons would. No bulk button for sensor tasks (they close themselves) or for fertilize, repot or prune.
+"Water all N" in the Today group (group by due) or in an area's header (group by area), when there are at least two **schedule water tasks that are due or overdue**. It completes those items as their own Done buttons would. No bulk button for sensor tasks (they close themselves) or for fertilize, repot or prune.
 
 ## Filters
 

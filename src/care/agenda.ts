@@ -32,8 +32,9 @@ export interface AgendaTask {
   days: number;
 }
 
-export type DueGroupKey = 'overdue' | 'today' | 'tomorrow' | 'week';
-export const DUE_GROUPS: DueGroupKey[] = ['overdue', 'today', 'tomorrow', 'week'];
+// Overdue tasks sit in Today, most overdue first: both need doing now
+export type DueGroupKey = 'today' | 'tomorrow' | 'week';
+export const DUE_GROUPS: DueGroupKey[] = ['today', 'tomorrow', 'week'];
 
 export interface AgendaGroup {
   key: string;
@@ -202,10 +203,7 @@ export function agendaTasks(
 }
 
 export function dueGroup(days: number): DueGroupKey {
-  if (days < 0) {
-    return 'overdue';
-  }
-  if (days === 0) {
+  if (days <= 0) {
     return 'today';
   }
   if (days === 1) {
@@ -226,7 +224,7 @@ function splitHorizon(tasks: AgendaTask[], horizon: number): { near: AgendaTask[
   };
 }
 
-/** Groups sorted tasks into Overdue / Today / Tomorrow / This week; empty groups are left out. */
+/** Groups sorted tasks into Today (with overdue) / Tomorrow / This week; empty groups are left out. */
 export function groupByDue(tasks: AgendaTask[], horizon: number): GroupedAgenda {
   const { near, later } = splitHorizon(tasks, horizon);
   const groups: AgendaGroup[] = [];
