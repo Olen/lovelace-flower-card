@@ -247,8 +247,8 @@ describe('PlantInfoCache', () => {
 
     expect(hass.ws).toHaveBeenCalledTimes(1);
     expect(hass.ws).toHaveBeenCalledWith({ type: 'plant/get_info', entity_id: PLANT });
-    expect(first).toHaveBeenCalledWith(result);
-    expect(second).toHaveBeenCalledWith(result);
+    expect(first).toHaveBeenCalledWith({ result, failed: false });
+    expect(second).toHaveBeenCalledWith({ result, failed: false });
 
     vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
     cache.refresh(hass, PLANT, 'A');
@@ -265,7 +265,7 @@ describe('PlantInfoCache', () => {
 
     const late = vi.fn();
     cache.listen(PLANT, late);
-    expect(late).toHaveBeenCalledWith(result);
+    expect(late).toHaveBeenCalledWith({ result, failed: false });
   });
 
   it('forgets a plant with its last listener', async () => {
@@ -287,12 +287,13 @@ describe('PlantInfoCache', () => {
     expect(hass.ws).toHaveBeenCalledTimes(2);
   });
 
-  it('warns when the fetch fails and keeps the last result', async () => {
+  it('tells the listeners when a fetch fails and keeps the last result', async () => {
     vi.useFakeTimers();
     const hass = fakeHass();
     hass.ws.mockResolvedValueOnce({ result }).mockRejectedValueOnce(new Error('plant gone'));
     const cache = new PlantInfoCache();
-    cache.listen(PLANT, vi.fn());
+    const listener = vi.fn();
+    cache.listen(PLANT, listener);
     cache.refresh(hass, PLANT, 'A');
     await settle();
     vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
@@ -300,9 +301,21 @@ describe('PlantInfoCache', () => {
     await settle();
 
     expect(warn).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenLastCalledWith({ result, failed: true });
     const late = vi.fn();
     cache.listen(PLANT, late);
-    expect(late).toHaveBeenCalledWith(result);
+    expect(late).toHaveBeenCalledWith({ result, failed: true });
+  });
+
+  it('tells a listener about a failure before any result', async () => {
+    const hass = fakeHass();
+    hass.ws.mockRejectedValue(new Error('plant gone'));
+    const cache = new PlantInfoCache();
+    const listener = vi.fn();
+    cache.listen(PLANT, listener);
+    cache.refresh(hass, PLANT, 'A');
+    await settle();
+    expect(listener).toHaveBeenCalledWith({ result: undefined, failed: true });
   });
 });
 
@@ -554,6 +567,31 @@ describe('CareTasksController', () => {
     expect(water?.status).toEqual({ kind: 'overdue', days: 3 });
     expect(water?.done).toEqual({ uids: ['a'], emphasis: 'solid', sensor: false });
     expect(host.requestUpdate).toHaveBeenCalled();
+  });
+
+  it('reports an error until a fetch answers, and again when a later one fails', async () => {
+    vi.useFakeTimers();
+    const hass = fakeHass();
+    hass.ws.mockRejectedValueOnce(new Error('starting')).mockResolvedValueOnce({ result: { care } }).mockRejectedValueOnce(new Error('gone'));
+    const host = fakeHost();
+    const tasks = controller(host);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toBeUndefined();
+    expect(tasks.careError).toBe(true);
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toEqual(care);
+    expect(tasks.careError).toBe(false);
+
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    tasks.update(hass, PLANT);
+    await settle();
+    expect(tasks.care).toEqual(care);
+    expect(tasks.careError).toBe(true);
   });
 
   it('shares the fetch and the subscription between two cards of the same plant', async () => {

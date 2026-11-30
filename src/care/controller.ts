@@ -158,7 +158,13 @@ export class TodoSubscriptions {
 
 export const PLANT_INFO_INTERVAL_MS = 60000;
 
-export type PlantInfoListener = (result: Record<string, unknown>) => void;
+/** The last `plant/get_info` result, if any, and whether the latest fetch failed. */
+export interface PlantInfoUpdate {
+    result: Record<string, unknown> | undefined;
+    failed: boolean;
+}
+
+export type PlantInfoListener = (update: PlantInfoUpdate) => void;
 
 interface PlantInfoReply {
     result: Record<string, unknown>;
@@ -166,6 +172,7 @@ interface PlantInfoReply {
 
 interface PlantInfoEntry {
     result: Record<string, unknown> | undefined;
+    failed: boolean;
     fetchedAt: number;
     listeners: Set<PlantInfoListener>;
 }
@@ -174,12 +181,12 @@ interface PlantInfoEntry {
 export class PlantInfoCache {
     private entries = new Map<string, PlantInfoEntry>();
 
-    /** The listener gets the cached result at once, then every new one. */
+    /** The listener gets the cached state at once if a fetch has answered, then every new one. */
     listen(plant: string, listener: PlantInfoListener): void {
         const entry = this.entry(plant);
         entry.listeners.add(listener);
-        if (entry.result !== undefined) {
-            listener(entry.result);
+        if (entry.result !== undefined || entry.failed) {
+            listener({ result: entry.result, failed: entry.failed });
         }
     }
 
@@ -205,25 +212,31 @@ export class PlantInfoCache {
         entry.fetchedAt = now;
         hass.callWS<PlantInfoReply>({ type: 'plant/get_info', entity_id: plant }).then(
             (reply) => {
-                // Every card may have let go of the plant while the request was out
-                if (this.entries.get(plant) !== entry) {
-                    return;
-                }
                 entry.result = reply.result;
-                for (const listener of entry.listeners) {
-                    listener(reply.result);
-                }
+                this.announce(plant, entry, false);
             },
             (err: unknown) => {
                 console.warn(`${cardName}: Failed to fetch data for ${plant}:`, err);
+                this.announce(plant, entry, true);
             },
         );
+    }
+
+    private announce(plant: string, entry: PlantInfoEntry, failed: boolean): void {
+        // Every card may have let go of the plant while the request was out
+        if (this.entries.get(plant) !== entry) {
+            return;
+        }
+        entry.failed = failed;
+        for (const listener of entry.listeners) {
+            listener({ result: entry.result, failed });
+        }
     }
 
     private entry(plant: string): PlantInfoEntry {
         let entry = this.entries.get(plant);
         if (entry === undefined) {
-            entry = { result: undefined, fetchedAt: 0, listeners: new Set() };
+            entry = { result: undefined, failed: false, fetchedAt: 0, listeners: new Set() };
             this.entries.set(plant, entry);
         }
         return entry;
@@ -409,6 +422,8 @@ export class CareTasksController implements ReactiveController {
     hass: CareHass | undefined;
     // undefined until plant/get_info has answered; null when plant sends no care block
     care: CareInfo | null | undefined = undefined;
+    // The latest plant/get_info failed; `care` keeps the last good answer
+    careError = false;
     readings: Readings = {};
 
     private host: CareHost;
@@ -417,7 +432,7 @@ export class CareTasksController implements ReactiveController {
     private todo: TodoSubscriptions;
     private dialog: ConfirmDoneDialog;
     private midnight: MidnightRefresh;
-    private onPlantInfo: PlantInfoListener = (result) => this.setPlantInfo(result);
+    private onPlantInfo: PlantInfoListener = (update) => this.takePlantInfo(update);
 
     constructor(host: CareHost, cardName: string) {
         this.host = host;
@@ -471,6 +486,18 @@ export class CareTasksController implements ReactiveController {
         this.readings = readingsFromPlantInfo(result);
         this.syncTodoSubscription();
         this.host.requestUpdate();
+    }
+
+    private takePlantInfo(update: PlantInfoUpdate): void {
+        this.careError = update.failed;
+        if (update.failed) {
+            this.host.requestUpdate();
+            return;
+        }
+        if (update.result === undefined) {
+            throw new Error(`${this.cardName}: plant info without a result`);
+        }
+        this.setPlantInfo(update.result);
     }
 
     rows(stateObj: HomeAssistantEntity, clock: Clock): CareRow[] {
@@ -533,6 +560,7 @@ export class CareTasksController implements ReactiveController {
         }
         this.plant = plant;
         this.care = undefined;
+        this.careError = false;
         this.readings = {};
         // The old plant's list would otherwise stay subscribed until the new plant's info arrives
         this.todo.close();

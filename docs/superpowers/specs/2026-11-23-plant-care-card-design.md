@@ -84,6 +84,8 @@ The card must update live when items change in the list, including ticks made el
 
 All care cards on a page share their data: one `todo/item/subscribe` per list (dropped when the last card showing it disconnects) and one `plant/get_info` per plant, at most once a minute. A subscription that fails (list not ready while HA starts) is tried again on the next `hass` update.
 
+When `plant/get_info` fails, the body says "Could not read care data from Plant Monitor.": alone while no answer has ever arrived, under the last good rows after a later failure. The fetch is tried again a minute later.
+
 ### Tracking mode: the existing trigger checkboxes decide
 
 Plant already has per-plant checkboxes "Use … as problem trigger". They now also mean "I trust this sensor for care":

@@ -367,10 +367,17 @@ export default class FlowerCareCard extends LitElement {
         return nothing;
     }
 
+    private renderError(): HTMLTemplateResult | typeof nothing {
+        if (!this.careTasks.careError) {
+            return nothing;
+        }
+        return html`<div class="care-hint">${localize(this._hass, 'care_error')}</div>`;
+    }
+
     private renderBody(stateObj: HomeAssistantEntity): HTMLTemplateResult | typeof nothing {
         const care = this.careTasks.care;
         if (care === undefined) {
-            return nothing;
+            return this.renderError();
         }
         const clock = careClock(this._hass);
         const allRows = this.careTasks.rows(stateObj, clock);
@@ -382,6 +389,7 @@ export default class FlowerCareCard extends LitElement {
                 <div class="care-rows">
                     ${rows.map((row) => this.renderRow(row, clock))}
                     ${this.renderHint(care)}
+                    ${this.renderError()}
                 </div>
             </div>`;
     }

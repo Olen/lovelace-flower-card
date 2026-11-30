@@ -145,8 +145,12 @@ export default class FlowerCareAgenda extends LitElement {
     }
 
     private watchPlant(plant: string): void {
-        const listener: PlantInfoListener = (result) => {
-            this.careByPlant.set(plant, (result.care as CareInfo | undefined) ?? null);
+        const listener: PlantInfoListener = (update) => {
+            // A failed fetch keeps the plant's last care block; a plant never answered stays out of the agenda
+            if (update.result === undefined) {
+                return;
+            }
+            this.careByPlant.set(plant, (update.result.care as CareInfo | undefined) ?? null);
             this.syncTodo();
             this.requestUpdate();
         };

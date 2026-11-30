@@ -52,6 +52,7 @@
   "care_every": "every {n} days",
   "care_done": "Done",
   "care_no_list": "Choose a to-do list under Configure → Care tasks to track care.",
+  "care_error": "Could not read care data from Plant Monitor.",
   "care_needs_plant": "Update the Plant integration to see care tasks.",
   "care_card_name": "Flower care card",
   "care_confirm_early": "Not due until {date}. Mark as done now?",
