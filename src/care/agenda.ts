@@ -161,7 +161,33 @@ function compareTasks(a: AgendaTask, b: AgendaTask): number {
   return a.name.localeCompare(b.name);
 }
 
-/** Every care task of the given plants, soonest first; a shared custom task is listed once. */
+interface PlantRow {
+  plant: PlantRows;
+  row: CareRow;
+}
+
+/** The marker's order first (every plant of the item has the same list), then by name. */
+function compareSharers(a: PlantRow, b: PlantRow): number {
+  const order = a.row.task?.plants ?? [];
+  const indexA = order.indexOf(a.plant.plant);
+  const indexB = order.indexOf(b.plant.plant);
+  if (indexA !== -1 && indexB !== -1 && indexA !== indexB) {
+    return indexA - indexB;
+  }
+  return a.plant.name.localeCompare(b.plant.name);
+}
+
+function taskOf(sharers: PlantRow[], now: Date): AgendaTask | null {
+  const ordered = [...sharers].sort(compareSharers);
+  const { plant, row } = ordered[0];
+  const days = daysUntilCare(row, now);
+  if (days === null) {
+    return null;
+  }
+  return { plant: plant.plant, name: plant.name, names: ordered.map((sharer) => sharer.plant.name), area: plant.area, row, days };
+}
+
+/** Every care task of the given plants, soonest first; a shared custom task is listed once, under its first plant. */
 export function agendaTasks(
   plants: PlantRows[],
   careTypes: Set<CareType>,
@@ -169,33 +195,31 @@ export function agendaTasks(
   showTasks: boolean,
   now: Date,
 ): AgendaTask[] {
-  const tasks: AgendaTask[] = [];
-  const shared = new Map<string, AgendaTask>();
+  const own: PlantRow[] = [];
+  const shared = new Map<string, PlantRow[]>();
   for (const plant of plants) {
     for (const row of plant.rows) {
       const wanted = isTaskKey(row.key) ? showTasks : careTypes.has(row.key as CareType);
       if (!wanted) {
         continue;
       }
-      const sharedKey = sharedTaskKey(row);
-      const already = sharedKey === null ? undefined : shared.get(sharedKey);
-      if (already !== undefined) {
-        already.names.push(plant.name);
-        continue;
-      }
       const isPrediction = row.status.kind === 'prediction' && !row.alert;
       if (isPrediction && !showPredictions) {
         continue;
       }
-      const days = daysUntilCare(row, now);
-      if (days === null) {
-        continue;
+      const sharedKey = sharedTaskKey(row);
+      if (sharedKey === null) {
+        own.push({ plant, row });
+      } else {
+        shared.set(sharedKey, [...(shared.get(sharedKey) ?? []), { plant, row }]);
       }
-      const task: AgendaTask = { plant: plant.plant, name: plant.name, names: [plant.name], area: plant.area, row, days };
+    }
+  }
+  const tasks: AgendaTask[] = [];
+  for (const sharers of [...own.map((single) => [single]), ...shared.values()]) {
+    const task = taskOf(sharers, now);
+    if (task !== null) {
       tasks.push(task);
-      if (sharedKey !== null) {
-        shared.set(sharedKey, task);
-      }
     }
   }
   return tasks.sort(compareTasks);

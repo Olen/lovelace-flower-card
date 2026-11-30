@@ -211,6 +211,27 @@ describe('custom tasks in the agenda', () => {
     expect(agendaSummary(tasks, 7)).toEqual({ todo: 2, overdue: 0 });
   });
 
+  it('leads a shared task with the marker\'s first plant, whatever order the plants come in', () => {
+    const reversed = [plants[1], plants[0]];
+    const [, shared] = agendaTasks(reversed, agendaCareTypes(undefined), true, true, now);
+    expect(shared.names).toEqual(['Basilikum', 'Chili']);
+    expect(shared.plant).toBe('plant.basil');
+    expect(shared.area).toBe('kjokken');
+  });
+
+  it('falls back to the plant name when the marker does not order the plants', () => {
+    const unordered = () => row('task:fill_cistern' as RowKey, { kind: 'due_today' }, {
+      done, task: { slug: 'fill_cistern', summary: 'Fill cistern', plants: [] },
+    });
+    const byName: PlantRows[] = [
+      { plant: 'plant.chili', name: 'Chili', area: 'stue', rows: [unordered()] },
+      { plant: 'plant.basil', name: 'Basilikum', area: 'kjokken', rows: [unordered()] },
+    ];
+    const [shared] = agendaTasks(byName, agendaCareTypes(undefined), true, true, now);
+    expect(shared.names).toEqual(['Basilikum', 'Chili']);
+    expect(shared.area).toBe('kjokken');
+  });
+
   it('can hide custom tasks, and show_care does not hide them', () => {
     expect(agendaTasks(plants, agendaCareTypes(undefined), true, false, now).map((t) => t.row.key)).toEqual(['water']);
     expect(agendaTasks(plants, agendaCareTypes(['care_pruning']), true, true, now).map((t) => t.row.key)).toEqual(['task:fill_cistern']);
