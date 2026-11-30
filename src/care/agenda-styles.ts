@@ -69,9 +69,6 @@ ha-card {
   font-weight: 500;
   color: var(--secondary-text-color);
 }
-.agenda-group-head.overdue {
-  color: var(--error-color, #db4437);
-}
 .agenda-count {
   font-weight: 400;
 }

@@ -331,7 +331,7 @@ area: stue        # leave out for the whole home
 | `floor` | — | Only plants on this floor |
 | `label` | — | Only plants with this label |
 | `exclude_label` | — | Leave out plants with this label |
-| `group_by` | `due` | `due`: Overdue, Today, Tomorrow, This week. `area`: one block per room |
+| `group_by` | `due` | `due`: Today (overdue first), Tomorrow, This week. `area`: one block per room |
 | `days` | `7` | How far ahead to list tasks. Later tasks fold into "N more later" |
 | `show_care` | *(all)* | Which tasks to list: `care_watering`, `care_fertilization`, `care_repotting`, `care_pruning` |
 | `show_predictions` | `true` | List the predicted watering of plants with a moisture sensor |

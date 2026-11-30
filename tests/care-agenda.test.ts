@@ -155,12 +155,12 @@ describe('grouping', () => {
   ];
 
   it('puts days into due groups', () => {
-    expect([-3, 0, 1, 2, 7].map(dueGroup)).toEqual(['overdue', 'today', 'tomorrow', 'week', 'week']);
+    expect([-3, 0, 1, 2, 7].map(dueGroup)).toEqual(['today', 'today', 'tomorrow', 'week', 'week']);
   });
-  it('groups by due within the horizon and folds the rest', () => {
+  it('groups by due within the horizon, overdue first in Today, and folds the rest', () => {
     const { groups, later } = groupByDue(tasks, 7);
     expect(groups.map((g) => `${g.key}:${g.tasks.map((t) => t.name).join(',')}`)).toEqual([
-      'overdue:pilea', 'today:basil,monstera', 'tomorrow:chili', 'week:ficus',
+      'today:pilea,basil,monstera', 'tomorrow:chili', 'week:ficus',
     ]);
     expect(later.map((t) => t.name)).toEqual(['rosemary']);
   });

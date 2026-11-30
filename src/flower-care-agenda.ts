@@ -466,7 +466,7 @@ export default class FlowerCareAgenda extends LitElement {
 
     private renderBulk(group: AgendaGroup): HTMLTemplateResult | typeof nothing {
         const bulk = bulkWaterTasks(group.tasks);
-        const eligible = this.groupBy() === 'area' || group.key === 'today' || group.key === 'overdue';
+        const eligible = this.groupBy() === 'area' || group.key === 'today';
         if (!eligible || bulk.length < 2) {
             return nothing;
         }
@@ -486,7 +486,7 @@ export default class FlowerCareAgenda extends LitElement {
     private renderGroup(group: AgendaGroup, clock: Clock): HTMLTemplateResult {
         return html`
             <div class="agenda-group">
-                <div class="agenda-group-head ${group.key === 'overdue' ? 'overdue' : ''}">
+                <div class="agenda-group-head">
                     <span>${this.groupLabel(group)}</span>
                     <span class="agenda-count">${group.tasks.length}</span>
                     <span class="agenda-spacer"></span>
