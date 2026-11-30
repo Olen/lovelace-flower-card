@@ -338,12 +338,7 @@ export const renderExtraBadge = (card: BadgeHost, badge: ExtraBadge) => {
                 displayValue = String(attrValue);
             }
         } else {
-            // Use formatEntityAttributeValue if available, otherwise stringify
-            if (card._hass.formatEntityAttributeValue) {
-                displayValue = card._hass.formatEntityAttributeValue(entity, badge.attribute);
-            } else {
-                displayValue = String(attrValue);
-            }
+            displayValue = card._hass.formatEntityAttributeValue(entity, badge.attribute);
         }
     } else {
         // Handle state display
