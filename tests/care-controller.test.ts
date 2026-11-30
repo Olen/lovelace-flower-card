@@ -594,6 +594,23 @@ describe('CareTasksController', () => {
     expect(tasks.careError).toBe(true);
   });
 
+  it('gives a card joining after a failed refresh the last good care block and the error', async () => {
+    vi.useFakeTimers();
+    const hass = fakeHass();
+    hass.ws.mockResolvedValueOnce({ result: { care } }).mockRejectedValueOnce(new Error('gone'));
+    const first = controller(fakeHost());
+    first.update(hass, PLANT);
+    await settle();
+    vi.advanceTimersByTime(PLANT_INFO_INTERVAL_MS + 1);
+    first.update(hass, PLANT);
+    await settle();
+
+    const second = controller(fakeHost());
+    second.update(hass, PLANT);
+    expect(second.care).toEqual(care);
+    expect(second.careError).toBe(true);
+  });
+
   it('shares the fetch and the subscription between two cards of the same plant', async () => {
     const hass = fakeHass();
     hass.ws.mockResolvedValue({ result: { care } });

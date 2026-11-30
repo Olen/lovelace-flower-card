@@ -490,14 +490,15 @@ export class CareTasksController implements ReactiveController {
 
     private takePlantInfo(update: PlantInfoUpdate): void {
         this.careError = update.failed;
-        if (update.failed) {
-            this.host.requestUpdate();
+        // A failed refresh still comes with the last good result, which a card joining now has not seen
+        if (update.result !== undefined) {
+            this.setPlantInfo(update.result);
             return;
         }
-        if (update.result === undefined) {
+        if (!update.failed) {
             throw new Error(`${this.cardName}: plant info without a result`);
         }
-        this.setPlantInfo(update.result);
+        this.host.requestUpdate();
     }
 
     rows(stateObj: HomeAssistantEntity, clock: Clock): CareRow[] {
