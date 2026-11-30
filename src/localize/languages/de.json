@@ -62,6 +62,7 @@
   "care_confirm_sensor_water": "Der Sensor hat kein Gießen erkannt. Trotzdem als erledigt markieren?",
   "care_confirm_sensor_fertilize": "Der Sensor hat kein Düngen erkannt. Trotzdem als erledigt markieren?",
   "care_confirm_done": "Als erledigt markieren",
+  "care_done_on": "Erledigt am",
   "care_cancel": "Abbrechen",
   "care_snooze": "Verschieben",
   "care_snooze_1d": "1 Tag",

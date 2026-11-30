@@ -277,6 +277,8 @@ How a task row behaves depends on how the plant is set up. You choose with the p
   - An **outlined** button means it is not due yet. Pressing it asks first, so a stray tap doesn't log a job you haven't done.
 - **Nothing** (checkbox unchecked, interval 0): the row only shows the advice.
 
+When Done asks first, the question also has a **Done on** date, set to today. Forgot to press Done yesterday? Pick yesterday: the plant records the care on that day and plans the next task from it. A solid Done always means today.
+
 A watering or fertilizing the plant notices by itself ticks the task off too, whichever way you set it up.
 
 A task without a due date counts as due now: the plant always dates its own tasks, so an undated one was added by hand, and the card takes it as something to do today. The same goes for [extra tasks](#extra-tasks).

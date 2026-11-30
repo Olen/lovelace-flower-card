@@ -349,6 +349,16 @@ export function skipInterval(row: CareRow): number | null {
   return row.intervalDays;
 }
 
+/** Today in the clock's zone, as YYYY-MM-DD. */
+export function todayDate(clock: Clock): string {
+  return formatCalendarDay(calendarDay(todayOf(clock)));
+}
+
+/** A date Done can be given: a full YYYY-MM-DD, not after today. */
+export function isDoneDate(value: string, today: string): boolean {
+  return DATE_ONLY.test(value) && value <= today;
+}
+
 /** The earliest date a snooze can pick: tomorrow, as a snooze to today would leave the row red. */
 export function earliestSnoozeDate(clock: Clock): string {
   return formatCalendarDay(calendarDay(todayOf(clock)) + 1);

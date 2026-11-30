@@ -50,6 +50,7 @@ function fakeHass(timeZone = 'Europe/Oslo'): FakeHass {
     config: { time_zone: timeZone },
     language: 'en-GB',
     states: {},
+    services: { plant: { mark_cared: {} } },
     connection: { subscribeMessage: subscribeMessage as CareHass['connection']['subscribeMessage'] },
     callService: vi.fn<CareHass['callService']>(() => Promise.resolve()),
     callWS: <Result>(message: { type: string }) => ws(message) as Promise<Result>,
@@ -529,6 +530,36 @@ describe('ConfirmDoneDialog', () => {
     expect(dialog.render({ language: 'de' }).values).toContain('Als erledigt markieren');
   });
 
+  it('confirms without a date when it offers no date field', () => {
+    const dialog = new ConfirmDoneDialog(fakeHost());
+    const action = vi.fn();
+    dialog.ask('Sure?', action);
+    dialog.confirm();
+    expect(action).toHaveBeenCalledWith(null);
+  });
+
+  it('confirms today by default, or the date picked', () => {
+    const dialog = new ConfirmDoneDialog(fakeHost());
+    const action = vi.fn();
+    dialog.ask('Sure?', action, '2026-11-30');
+    dialog.confirm();
+    dialog.ask('Sure?', action, '2026-11-30');
+    dialog.setDate('2026-11-28');
+    dialog.confirm();
+    expect(action.mock.calls).toEqual([['2026-11-30'], ['2026-11-28']]);
+  });
+
+  it.each(['2026-12-01', ''])('stays open on the date "%s"', (date) => {
+    const host = fakeHost();
+    const dialog = new ConfirmDoneDialog(host);
+    const action = vi.fn();
+    dialog.ask('Sure?', action, '2026-11-30');
+    dialog.setDate(date);
+    dialog.confirm();
+    expect(action).not.toHaveBeenCalled();
+    expect(host.requestUpdate).toHaveBeenCalledTimes(1);
+  });
+
   it('closing a closed dialog does not re-render', () => {
     const host = fakeHost();
     const dialog = new ConfirmDoneDialog(host);
@@ -541,7 +572,7 @@ describe('pressCareDone', () => {
   it('completes a due task at once', () => {
     const hass = fakeHass();
     const dialog = new ConfirmDoneDialog(fakeHost());
-    pressCareDone(hass, dialog, LIST, waterRow(), 'A');
+    pressCareDone(hass, dialog, LIST, PLANT, waterRow(), 'A');
     expect(hass.callService).toHaveBeenCalledTimes(2);
   });
 
@@ -550,7 +581,7 @@ describe('pressCareDone', () => {
     const dialog = new ConfirmDoneDialog(fakeHost());
     const ask = vi.spyOn(dialog, 'ask');
     const row = waterRow({ status: { kind: 'due', days: 9, date: '2026-12-02' }, done: { uids: ['a'], emphasis: 'outlined', sensor: false } });
-    pressCareDone(hass, dialog, LIST, row, 'A');
+    pressCareDone(hass, dialog, LIST, PLANT, row, 'A');
     expect(hass.callService).not.toHaveBeenCalled();
     expect(ask.mock.calls[0][0]).toBe('Not due until 2 Dec. Mark as done now?');
 
@@ -562,8 +593,61 @@ describe('pressCareDone', () => {
     const dialog = new ConfirmDoneDialog(fakeHost());
     const ask = vi.spyOn(dialog, 'ask');
     const row = waterRow({ status: { kind: 'due_today' }, done: { uids: ['a'], emphasis: 'outlined', sensor: true } });
-    pressCareDone(fakeHass(), dialog, LIST, row, 'A');
+    pressCareDone(fakeHass(), dialog, LIST, PLANT, row, 'A');
     expect(ask.mock.calls[0][0]).toBe('The sensor has not seen a watering. Mark as done anyway?');
+  });
+
+  describe('with a date', () => {
+    // 23:30 UTC is already the 1st in Oslo
+    const now = new Date('2026-11-30T23:30:00Z');
+    const early = waterRow({ status: { kind: 'due', days: 3, date: '2026-12-04' }, done: { uids: ['a'], emphasis: 'outlined', sensor: false } });
+
+    it('offers today in Home Assistant\'s zone', () => {
+      vi.useFakeTimers({ now });
+      const dialog = new ConfirmDoneDialog(fakeHost());
+      const ask = vi.spyOn(dialog, 'ask');
+      pressCareDone(fakeHass(), dialog, LIST, PLANT, early, 'A');
+      expect(ask.mock.calls[0][2]).toBe('2026-12-01');
+    });
+
+    it('completes the items for today', () => {
+      vi.useFakeTimers({ now });
+      const hass = fakeHass();
+      const dialog = new ConfirmDoneDialog(fakeHost());
+      pressCareDone(hass, dialog, LIST, PLANT, early, 'A');
+      dialog.confirm();
+      expect(hass.callService.mock.calls).toEqual([
+        ['todo', 'update_item', { item: 'a', status: 'completed' }, { entity_id: LIST }],
+      ]);
+    });
+
+    it('records an earlier day through plant', () => {
+      vi.useFakeTimers({ now });
+      const hass = fakeHass();
+      const dialog = new ConfirmDoneDialog(fakeHost());
+      pressCareDone(hass, dialog, LIST, PLANT, early, 'A');
+      dialog.setDate('2026-11-29');
+      dialog.confirm();
+      expect(hass.callService.mock.calls).toEqual([
+        ['plant', 'mark_cared', { care: 'water', date: '2026-11-29' }, { entity_id: PLANT }],
+      ]);
+    });
+
+    it('offers no date for a custom task', () => {
+      const dialog = new ConfirmDoneDialog(fakeHost());
+      const ask = vi.spyOn(dialog, 'ask');
+      pressCareDone(fakeHass(), dialog, LIST, PLANT, { ...early, key: 'task:clean-leaves' }, 'A');
+      expect(ask.mock.calls[0][2]).toBeNull();
+    });
+
+    it('offers no date when plant has no mark_cared action', () => {
+      const hass = fakeHass();
+      hass.services = {};
+      const dialog = new ConfirmDoneDialog(fakeHost());
+      const ask = vi.spyOn(dialog, 'ask');
+      pressCareDone(hass, dialog, LIST, PLANT, early, 'A');
+      expect(ask.mock.calls[0][2]).toBeNull();
+    });
   });
 });
 

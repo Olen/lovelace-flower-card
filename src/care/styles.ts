@@ -33,7 +33,14 @@ export const careButtonStyle = css`
   gap: 4px;
   margin: 0;
 }
-.care-snooze-date input {
+.care-done-on {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.care-snooze-date input,
+.care-done-on input {
   font: inherit;
   font-size: 0.9em;
   padding: 2px 6px;
