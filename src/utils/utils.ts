@@ -128,6 +128,16 @@ export const entityDisplayName = (
     return format(stateObj);
 };
 
+/** The battery badge's colour levels, shown in the editor once a battery sensor is chosen. */
+export const batteryLevelFields = () => {
+    const levelSelector = { number: { min: 0, max: 100, step: 1, mode: "box", unit_of_measurement: "%" } };
+    const visible = { field: "battery_sensor", operator: "exists" };
+    return [
+        { name: "battery_warn_level", visible, selector: levelSelector },
+        { name: "battery_ok_level", visible, selector: levelSelector },
+    ];
+};
+
 /** The editor's name field: HA's name picker where it exists (2025.11+), else a text field. */
 export const nameSelector = (version: string | undefined) => {
     if (supportsNameItems(version)) {
