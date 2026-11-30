@@ -186,12 +186,27 @@ ha-card {
 .agenda-empty ha-icon {
   color: var(--success-color, #43a047);
 }
-.agenda-later {
+.agenda-later,
+.agenda-completed {
   padding: 8px 16px 4px;
   border-top: 1px solid var(--divider-color);
   color: var(--secondary-text-color);
 }
-.agenda-later button {
+.agenda-completed ha-icon {
+  --mdc-icon-size: 18px;
+  color: var(--success-color, #43a047);
+}
+.agenda-completed-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 0 8px;
+}
+.agenda-completed-item ha-icon {
+  color: var(--secondary-text-color);
+}
+.agenda-later button,
+.agenda-completed button {
   font: inherit;
   background: none;
   border: none;
