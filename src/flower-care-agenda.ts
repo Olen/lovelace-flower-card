@@ -41,7 +41,7 @@ import {
     validateAgendaOptions,
 } from './care/agenda';
 import { FlowerCareAgendaConfig } from './types/flower-card-types';
-import { AGENDA_CARD_NAME, careRowIcons, TASK_ICON } from './utils/constants';
+import { AGENDA_CARD_DOCUMENTATION_URL, AGENDA_CARD_NAME, careRowIcons, TASK_ICON } from './utils/constants';
 import { localize, localizeWith } from './localize/localize';
 import { entityDisplayName, getConfigFormLanguage, moreInfo, resolveEntityPicture } from './utils/utils';
 
@@ -61,6 +61,7 @@ if (!alreadyListed) {
         name: localize({ language: getConfigFormLanguage() }, 'agenda_card_name'),
         preview: true,
         description: 'Care tasks of all plants in an area, sorted by due date, for https://github.com/Olen/homeassistant-plant',
+        documentationURL: AGENDA_CARD_DOCUMENTATION_URL,
     });
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */

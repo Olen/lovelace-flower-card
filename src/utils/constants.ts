@@ -11,6 +11,12 @@ export const CARD_NAME = "flower-card";
 export const CARE_CARD_NAME = "flower-care-card";
 export const AGENDA_CARD_NAME = "flower-care-agenda";
 
+const README_URL = "https://github.com/Olen/lovelace-flower-card";
+export const CARD_DOCUMENTATION_URL = README_URL;
+export const CARE_CARD_DOCUMENTATION_URL = `${README_URL}#-flower-care-card`;
+// GitHub keeps the emoji's invisible variation selector in the heading's anchor
+export const AGENDA_CARD_DOCUMENTATION_URL = `${README_URL}#\uFE0F-flower-care-agenda`;
+
 export const default_show_bars = [
     "moisture",
     "conductivity",

@@ -11,7 +11,7 @@ import './flower-care-card';
 import './flower-care-agenda';
 import { computeCareDialogState, renderAttributes, renderBattery, renderCareDialog, renderCareInfo, renderExtraBadges } from './utils/attributes';
 import { validateExtraBars } from './utils/extra-bars';
-import { CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
+import { CARD_DOCUMENTATION_URL, CARD_NAME, default_show_bars, getCareFields, getPlantAttributes } from './utils/constants';
 import { getHassLanguage, localize } from './localize/localize';
 import { renderImageDialog, renderPlantHeader } from './utils/header';
 import { entityDisplayName, getConfigFormLanguage, getHaVersion, moreInfo, nameSelector, resolveEntityPicture, shouldEnableImageLightbox } from './utils/utils';
@@ -25,15 +25,14 @@ console.info(
 
 // Suggests flower-card in Home Assistant's card picker when a plant entity is
 // selected (HA 2026.6+). Returns null for any non-plant entity so the card only
-// appears where it makes sense. `hass` is part of HA's API contract but unused
-// here, since the domain is derivable from the entity id alone.
+// appears where it makes sense.
 export const getEntitySuggestion = (hass: HomeAssistant, entityId: string): EntitySuggestion[] | null => {
     if (entityId.split('.')[0] !== 'plant') {
         return null;
     }
     return [
-        { label: 'Full', config: { type: `custom:${CARD_NAME}`, entity: entityId } },
-        { label: 'Compact', config: { type: `custom:${CARD_NAME}`, entity: entityId, display_type: DisplayType.Compact } },
+        { label: localize(hass, 'settings_full'), config: { type: `custom:${CARD_NAME}`, entity: entityId } },
+        { label: localize(hass, 'settings_compact'), config: { type: `custom:${CARD_NAME}`, entity: entityId, display_type: DisplayType.Compact } },
     ];
 };
 
@@ -43,9 +42,10 @@ const alreadyListed = (window as any).customCards.some((card: { type: string }) 
 if (!alreadyListed) {
     (window as any).customCards.push({
         type: CARD_NAME,
-        name: 'Flower card',
+        name: localize({ language: getConfigFormLanguage() }, 'card_name'),
         preview: true,
         description: 'Custom flower card for https://github.com/Olen/homeassistant-plant',
+        documentationURL: CARD_DOCUMENTATION_URL,
         getEntitySuggestion,
     });
 }
