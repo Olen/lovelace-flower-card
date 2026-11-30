@@ -3,8 +3,8 @@ import { property, state } from 'lit/decorators.js';
 import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, nextCareStyle } from './care/styles';
-import { careRowIcon, careRowTitle, CareTasksController } from './care/controller';
-import { CareRow, nextCareRows } from './care/model';
+import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { CareRow, Clock, nextCareRows } from './care/model';
 import { DisplayType, EntitySuggestion, ExtraBadge, FlowerCardConfig, HomeAssistantEntity, PlantInfo } from './types/flower-card-types';
 import * as packageJson from '../package.json';
 import './flower-care-card';
@@ -305,11 +305,11 @@ export default class FlowerCard extends LitElement {
             `;
     }
 
-    private renderNextCareItem(row: CareRow, now: Date): HTMLTemplateResult {
+    private renderNextCareItem(row: CareRow, clock: Clock): HTMLTemplateResult {
         return html`
             <div class="next-care-item ${row.alert ? 'alert' : ''}">
                 <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
-                <span>${careRowTitle(this._hass, row)}: ${this.careTasks.statusText(row, now)}</span>
+                <span>${careRowTitle(this._hass, row)}: ${this.careTasks.statusText(row, clock)}</span>
                 ${row.done === null ? nothing : html`
                     <button class="care-button ${row.done.emphasis}" @click="${() => this.careTasks.pressDone(row)}">
                         ${localize(this._hass, 'care_done')}
@@ -321,12 +321,12 @@ export default class FlowerCard extends LitElement {
         if (!this.config?.show_next_care || this.careTasks.care === undefined) {
             return nothing;
         }
-        const now = new Date();
-        const rows = nextCareRows(this.careTasks.rows(stateObj, now), now);
+        const clock = careClock(this._hass);
+        const rows = nextCareRows(this.careTasks.rows(stateObj, clock), clock);
         if (rows.length === 0) {
             return nothing;
         }
-        return html`<div class="next-care">${rows.map((row) => this.renderNextCareItem(row, now))}</div>`;
+        return html`<div class="next-care">${rows.map((row) => this.renderNextCareItem(row, clock))}</div>`;
     }
 
     async get_data(hass: HomeAssistant): Promise<void> {

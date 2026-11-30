@@ -4,6 +4,7 @@ import { HomeAssistant } from 'custom-card-helpers';
 import { careButtonStyle } from './care/styles';
 import { agendaStyle } from './care/agenda-styles';
 import {
+    careClock,
     careRowIcon,
     careRowTitle,
     careStatusText,
@@ -14,7 +15,7 @@ import {
     snoozeCareRow,
     TodoSubscriptions,
 } from './care/controller';
-import { buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, isTaskKey } from './care/model';
+import { buildCareRows, buildTaskRows, careDatesFromStates, CareInfo, CareRow, CareType, Clock, isTaskKey } from './care/model';
 import {
     agendaCareTypes,
     agendaSummary,
@@ -91,15 +92,12 @@ export default class FlowerCareAgenda extends LitElement {
     private pictureUrl = new Map<string, string | undefined>();
     private todo = new TodoSubscriptions(CARD_LABEL, () => this.requestUpdate());
     private dialog = new ConfirmDoneDialog(this);
+    private midnight = new MidnightRefresh(this);
     private plants: string[] = [];
-
-    constructor() {
-        super();
-        new MidnightRefresh(this);
-    }
 
     set hass(hass: HomeAssistant) {
         this._hass = hass;
+        this.midnight.setTimeZone(hass.config.time_zone);
         if (!this.config) {
             return;
         }
@@ -280,7 +278,7 @@ export default class FlowerCareAgenda extends LitElement {
         return localize(this._hass, 'agenda_title_default');
     }
 
-    private plantRows(now: Date): PlantRows[] {
+    private plantRows(clock: Clock): PlantRows[] {
         const registry = this.registry();
         const result: PlantRows[] = [];
         for (const plant of this.plants) {
@@ -300,7 +298,7 @@ export default class FlowerCareAgenda extends LitElement {
                 nextWatering: dates.nextWatering,
                 readings: {},
             };
-            const rows = [...buildCareRows(input, now), ...buildTaskRows(input, now)];
+            const rows = [...buildCareRows(input, clock), ...buildTaskRows(input, clock)];
             result.push({ plant, name: entityDisplayName(this._hass, stateObj), area: plantArea(plant, registry), rows });
         }
         return result;
@@ -347,12 +345,12 @@ export default class FlowerCareAgenda extends LitElement {
         return html`<div class="agenda-thumb placeholder" @click="${open}"><ha-icon .icon="${'mdi:flower'}"></ha-icon></div>`;
     }
 
-    private renderWhen(task: AgendaTask, now: Date): HTMLTemplateResult {
+    private renderWhen(task: AgendaTask, clock: Clock): HTMLTemplateResult {
         const showArea = !this.config?.area && this.groupBy() !== 'area';
         const prediction = task.row.status.kind === 'prediction';
         return html`
             <div class="agenda-when">
-                <span class="${prediction ? 'predicted' : ''}">${careStatusText(this._hass, task.row, now)}</span>
+                <span class="${prediction ? 'predicted' : ''}">${careStatusText(this._hass, task.row, clock)}</span>
                 ${this.isSensorTask(task) ? html`<span class="agenda-tag">${localize(this._hass, 'agenda_sensor')}</span>` : nothing}
                 ${showArea ? html`<span>· ${this.areaName(task.area)}</span>` : nothing}
             </div>`;
@@ -375,7 +373,7 @@ export default class FlowerCareAgenda extends LitElement {
             </span>`;
     }
 
-    private renderTask(task: AgendaTask, now: Date): HTMLTemplateResult {
+    private renderTask(task: AgendaTask, clock: Clock): HTMLTemplateResult {
         const key = `${task.plant}:${task.row.key}`;
         return html`
             <div class="agenda-item">
@@ -387,7 +385,7 @@ export default class FlowerCareAgenda extends LitElement {
                             <span class="agenda-plant">${task.names.join(', ')}</span>
                             <span>· ${careRowTitle(this._hass, task.row)}</span>
                         </div>
-                        ${this.renderWhen(task, now)}
+                        ${this.renderWhen(task, clock)}
                     </div>
                     ${this.renderActions(task, key)}
                 </div>
@@ -420,7 +418,7 @@ export default class FlowerCareAgenda extends LitElement {
         return localize(this._hass, `agenda_group_${group.key}`);
     }
 
-    private renderGroup(group: AgendaGroup, now: Date): HTMLTemplateResult {
+    private renderGroup(group: AgendaGroup, clock: Clock): HTMLTemplateResult {
         return html`
             <div class="agenda-group">
                 <div class="agenda-group-head ${group.key === 'overdue' ? 'overdue' : ''}">
@@ -429,7 +427,7 @@ export default class FlowerCareAgenda extends LitElement {
                     <span class="agenda-spacer"></span>
                     ${this.renderBulk(group)}
                 </div>
-                <div class="agenda-rows">${group.tasks.map((task) => this.renderTask(task, now))}</div>
+                <div class="agenda-rows">${group.tasks.map((task) => this.renderTask(task, clock))}</div>
             </div>`;
     }
 
@@ -475,13 +473,13 @@ export default class FlowerCareAgenda extends LitElement {
 
     render(): HTMLTemplateResult {
         if (!this.config || !this._hass) return html``;
-        const now = new Date();
+        const clock = careClock(this._hass);
         const all = agendaTasks(
-            this.plantRows(now),
+            this.plantRows(clock),
             agendaCareTypes(this.config.show_care),
             this.config.show_predictions ?? true,
             this.config.show_tasks ?? true,
-            now,
+            clock,
         );
         const tasks = this.filtered(all);
         const horizon = this.showLater ? Number.MAX_SAFE_INTEGER : this.horizon();
@@ -497,7 +495,7 @@ export default class FlowerCareAgenda extends LitElement {
                 </h1>
                 ${this.renderFilters(all)}
                 <div class="agenda-body">
-                    ${grouped.groups.map((group) => this.renderGroup(group, now))}
+                    ${grouped.groups.map((group) => this.renderGroup(group, clock))}
                 </div>
                 ${grouped.groups.length === 0 ? html`
                     <div class="agenda-empty">

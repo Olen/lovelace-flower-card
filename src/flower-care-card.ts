@@ -3,11 +3,12 @@ import { state } from 'lit/decorators.js';
 import { HomeAssistant } from 'custom-card-helpers';
 import { style } from './styles';
 import { careButtonStyle, careStyle } from './care/styles';
-import { careRowIcon, careRowTitle, CareTasksController } from './care/controller';
+import { careClock, careRowIcon, careRowTitle, CareTasksController } from './care/controller';
 import {
     CareInfo,
     CareRow,
     careHeaderDisplayType,
+    Clock,
     formatCareDate,
     initiallyExpanded,
     AnyRowKey,
@@ -287,7 +288,7 @@ export default class FlowerCareCard extends LitElement {
         if (row.lastDone === null) {
             parts.push(localize(this._hass, 'care_not_recorded'));
         } else {
-            parts.push(localizeWith(this._hass, 'care_last', { date: formatCareDate(row.lastDone, getHassLanguage(this._hass)) }));
+            parts.push(localizeWith(this._hass, 'care_last', { date: formatCareDate(row.lastDone, getHassLanguage(this._hass), careClock(this._hass).timeZone) }));
         }
         if (row.intervalDays !== null) {
             parts.push(localizeWith(this._hass, 'care_every', { n: row.intervalDays }));
@@ -357,14 +358,14 @@ export default class FlowerCareCard extends LitElement {
             </button>`;
     }
 
-    private renderRow(row: CareRow, now: Date): HTMLTemplateResult {
+    private renderRow(row: CareRow, clock: Clock): HTMLTemplateResult {
         const expanded = this.isUnfolded(row.key);
         return html`
             <div class="care-row care-row-${row.key} ${row.alert ? 'alert' : ''} ${expanded ? '' : 'folded'}">
                 <div class="care-row-head" @click="${() => this.toggleRow(row.key)}">
                     <ha-icon .icon="${careRowIcon(row)}"></ha-icon>
                     <span class="care-row-title">${careRowTitle(this._hass, row)}</span>
-                    <span class="care-row-status">${this.careTasks.statusText(row, now)}</span>
+                    <span class="care-row-status">${this.careTasks.statusText(row, clock)}</span>
                     <span class="care-row-actions">
                         ${this.renderSnoozeButton(row)}
                         ${this.renderDoneButton(row)}
@@ -395,15 +396,15 @@ export default class FlowerCareCard extends LitElement {
         if (care === undefined) {
             return nothing;
         }
-        const now = new Date();
-        const allRows = this.careTasks.rows(stateObj, now);
+        const clock = careClock(this._hass);
+        const allRows = this.careTasks.rows(stateObj, clock);
         const shown = rowKeysFromShowCare(this.config?.show_care);
         const showTasks = this.config?.show_tasks ?? true;
         const rows = allRows.filter((row) => (isTaskKey(row.key) ? showTasks : shown.has(row.key)));
         return html`
             <div class="care-body">
                 <div class="care-rows">
-                    ${rows.map((row) => this.renderRow(row, now))}
+                    ${rows.map((row) => this.renderRow(row, clock))}
                     ${this.renderHint(care)}
                 </div>
             </div>`;

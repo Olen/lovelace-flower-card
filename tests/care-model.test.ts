@@ -10,6 +10,7 @@ import {
   CareRow,
   CareRowInput,
   CareType,
+  Clock,
   dueInDays,
   doneConfirmation,
   formatCareDate,
@@ -27,7 +28,7 @@ import {
   TodoItem,
 } from '../src/care/model';
 
-const now = new Date(2026, 10, 23, 12, 0);
+const clock: Clock = { now: new Date('2026-11-23T12:00:00+01:00'), timeZone: 'Europe/Oslo' };
 const PLANT = 'plant.plant_004';
 const SEP = ' · ';
 
@@ -108,30 +109,38 @@ describe('dueInDays', () => {
     ['2026-12-02', 9],
     ['2026-11-24T12:00:00+01:00', 1],
   ])('counts calendar days for %s', (due, expected) => {
-    expect(dueInDays(due, now)).toBe(expected);
+    expect(dueInDays(due, clock)).toBe(expected);
   });
 
   it('gives a date-only and a datetime due on the same day the same result', () => {
-    const datetime = new Date(2026, 11, 2, 8, 0).toISOString();
-    expect(dueInDays(datetime, now)).toBe(dueInDays('2026-12-02', now));
+    expect(dueInDays('2026-12-02T08:00:00+01:00', clock)).toBe(dueInDays('2026-12-02', clock));
+  });
+
+  it('counts the days in the given zone, not the browser\'s', () => {
+    // 23:30 UTC on the 23rd is already the 24th in Oslo
+    const lateEvening = { now: new Date('2026-11-23T23:30:00Z'), timeZone: 'Europe/Oslo' };
+    expect(dueInDays('2026-11-24', lateEvening)).toBe(0);
+    expect(dueInDays('2026-11-24', { ...lateEvening, timeZone: 'UTC' })).toBe(1);
+    expect(dueInDays('2026-11-24T22:30:00Z', lateEvening)).toBe(0);
+    expect(dueInDays('2026-11-24T22:30:00Z', { ...lateEvening, timeZone: 'UTC' })).toBe(1);
   });
 });
 
 describe('buildCareRows water', () => {
   it('W1 ignores items without a list', () => {
     const base = { care: careInfo({ water: 'interval' }, null), items: [item('water', { due: '2026-11-23' })] };
-    const predicted = row(buildCareRows(input({ ...base, nextWatering: '2026-11-25T10:00:00+01:00' }), now), 'water');
+    const predicted = row(buildCareRows(input({ ...base, nextWatering: '2026-11-25T10:00:00+01:00' }), clock), 'water');
     expect(predicted.done).toBeNull();
     expect(predicted.alert).toBe(false);
     expect(predicted.status).toEqual({ kind: 'prediction', at: '2026-11-25T10:00:00+01:00' });
-    const plain = row(buildCareRows(input(base), now), 'water');
+    const plain = row(buildCareRows(input(base), clock), 'water');
     expect(plain.status).toEqual({ kind: 'none' });
     expect(plain.done).toBeNull();
   });
 
   it('W2 sensor mode without item shows the prediction', () => {
     const water = row(
-      buildCareRows(input({ care: careInfo({ water: 'sensor' }), nextWatering: '2026-11-25T10:00:00+01:00' }), now),
+      buildCareRows(input({ care: careInfo({ water: 'sensor' }), nextWatering: '2026-11-25T10:00:00+01:00' }), clock),
       'water',
     );
     expect(water.status).toEqual({ kind: 'prediction', at: '2026-11-25T10:00:00+01:00' });
@@ -147,7 +156,7 @@ describe('buildCareRows water', () => {
           items: [item('water', { due: '2026-11-23' })],
           attributes: problems('moisture'),
         }),
-        now,
+        clock,
       ),
       'water',
     );
@@ -164,7 +173,7 @@ describe('buildCareRows water', () => {
           attributes: problems('moisture'),
           nextWatering: '2026-11-25T10:00:00+01:00',
         }),
-        now,
+        clock,
       ),
       'water',
     );
@@ -176,13 +185,13 @@ describe('buildCareRows water', () => {
   it('W4 interval mode offers a solid Done when due today', () => {
     const care = careInfo({ water: 'interval' });
     care.intervals.water = 7;
-    const water = row(buildCareRows(input({ care, items: [item('water', { due: '2026-11-23' })] }), now), 'water');
+    const water = row(buildCareRows(input({ care, items: [item('water', { due: '2026-11-23' })] }), clock), 'water');
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'solid' });
     expect(water.intervalDays).toBe(7);
   });
 
   it('an open item without due gives no status', () => {
-    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items: [item('water')] }), now), 'water');
+    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items: [item('water')] }), clock), 'water');
     expect(water.status).toEqual({ kind: 'none' });
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'outlined' });
   });
@@ -191,7 +200,7 @@ describe('buildCareRows water', () => {
 describe('buildCareRows fertilize', () => {
   it('F2 interval not yet due is outlined and not an alert', () => {
     const fertilize = row(
-      buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items: [item('fertilize', { due: '2026-12-02' })] }), now),
+      buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items: [item('fertilize', { due: '2026-12-02' })] }), clock),
       'fertilize',
     );
     expect(fertilize.status).toEqual({ kind: 'due', days: 9, date: '2026-12-02' });
@@ -201,7 +210,7 @@ describe('buildCareRows fertilize', () => {
 
   it('F3 overdue is an alert with a solid Done', () => {
     const fertilize = row(
-      buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items: [item('fertilize', { due: '2026-11-20' })] }), now),
+      buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items: [item('fertilize', { due: '2026-11-20' })] }), clock),
       'fertilize',
     );
     expect(fertilize.status).toEqual({ kind: 'overdue', days: 3 });
@@ -211,7 +220,7 @@ describe('buildCareRows fertilize', () => {
 
   it('F4 mode none takes last done from a completed item', () => {
     const completed = item('fertilize', { status: 'completed', completed: '2026-10-30T09:00:00+01:00' });
-    const fertilize = row(buildCareRows(input({ items: [completed] }), now), 'fertilize');
+    const fertilize = row(buildCareRows(input({ items: [completed] }), clock), 'fertilize');
     expect(fertilize.lastDone).toBe('2026-10-30T09:00:00+01:00');
     expect(fertilize.done).toBeNull();
   });
@@ -224,7 +233,7 @@ describe('buildCareRows fertilize', () => {
           items: [item('fertilize', { due: '2026-11-23' })],
           attributes: problems('conductivity'),
         }),
-        now,
+        clock,
       ),
       'fertilize',
     );
@@ -233,7 +242,7 @@ describe('buildCareRows fertilize', () => {
   });
 
   it('F6 sensor mode without item has no status and no alert', () => {
-    const fertilize = row(buildCareRows(input({ care: careInfo({ fertilize: 'sensor' }) }), now), 'fertilize');
+    const fertilize = row(buildCareRows(input({ care: careInfo({ fertilize: 'sensor' }) }), clock), 'fertilize');
     expect(fertilize.status).toEqual({ kind: 'none' });
     expect(fertilize.alert).toBe(false);
   });
@@ -243,7 +252,7 @@ describe('buildCareRows fertilize', () => {
       item('fertilize', { uid: 'a', due: '2026-11-25' }),
       item('fertilize', { uid: 'b', due: '2026-11-22' }),
     ];
-    const fertilize = row(buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items }), now), 'fertilize');
+    const fertilize = row(buildCareRows(input({ care: careInfo({ fertilize: 'interval' }), items }), clock), 'fertilize');
     expect(fertilize.done?.uids).toEqual(['a', 'b']);
     expect(fertilize.status).toEqual({ kind: 'overdue', days: 1 });
   });
@@ -251,7 +260,7 @@ describe('buildCareRows fertilize', () => {
 
 describe('buildCareRows light, soil and prune', () => {
   it('shows light with its text and alerts on a dli problem', () => {
-    const light = row(buildCareRows(input({ attributes: { care_sunlight: 'Bright', ...problems('dli') } }), now), 'light');
+    const light = row(buildCareRows(input({ attributes: { care_sunlight: 'Bright', ...problems('dli') } }), clock), 'light');
     expect(light.alert).toBe(true);
     expect(light.texts).toEqual(['Bright']);
     expect(light.status).toEqual({ kind: 'none' });
@@ -259,23 +268,23 @@ describe('buildCareRows light, soil and prune', () => {
   });
 
   it('hides light without text and problem', () => {
-    const keys = buildCareRows(input(), now).map((r) => r.key);
+    const keys = buildCareRows(input(), clock).map((r) => r.key);
     expect(keys).not.toContain('light');
   });
 
   it('shows soil text and never alerts', () => {
     const everything = problems('moisture', 'conductivity', 'illuminance', 'dli');
-    const soil = row(buildCareRows(input({ attributes: { care_soil: 'Loose', ...everything } }), now), 'soil');
+    const soil = row(buildCareRows(input({ attributes: { care_soil: 'Loose', ...everything } }), clock), 'soil');
     expect(soil.texts).toEqual(['Loose']);
     expect(soil.alert).toBe(false);
   });
 
   it('hides soil without text', () => {
-    expect(buildCareRows(input(), now).map((r) => r.key)).not.toContain('soil');
+    expect(buildCareRows(input(), clock).map((r) => r.key)).not.toContain('soil');
   });
 
   it('hides prune without text, mode, last done or item', () => {
-    expect(buildCareRows(input(), now).map((r) => r.key)).toEqual(['water', 'fertilize', 'repot']);
+    expect(buildCareRows(input(), clock).map((r) => r.key)).toEqual(['water', 'fertilize', 'repot']);
   });
 
   it.each([
@@ -284,12 +293,12 @@ describe('buildCareRows light, soil and prune', () => {
     ['open item', input({ items: [item('prune')] })],
     ['last done', input({ lastDone: { prune: '2026-10-01T10:00:00+02:00' } })],
   ])('shows prune with %s', (_name, rowInput) => {
-    expect(buildCareRows(rowInput, now).map((r) => r.key)).toContain('prune');
+    expect(buildCareRows(rowInput, clock).map((r) => r.key)).toContain('prune');
   });
 
   it('keeps fixed order', () => {
     const attributes = { care_pruning: 'a', care_sunlight: 'b', care_soil: 'c' };
-    expect(buildCareRows(input({ attributes }), now).map((r) => r.key)).toEqual([
+    expect(buildCareRows(input({ attributes }), clock).map((r) => r.key)).toEqual([
       'water',
       'fertilize',
       'repot',
@@ -303,7 +312,7 @@ describe('buildCareRows light, soil and prune', () => {
 describe('buildCareRows without care block', () => {
   it('shows text only, no status and no Done', () => {
     const attributes = { care_watering: 'Weekly', care_soil: 'Loose' };
-    const rows = buildCareRows(input({ care: null, attributes, items: [item('water', { due: '2026-11-20' })] }), now);
+    const rows = buildCareRows(input({ care: null, attributes, items: [item('water', { due: '2026-11-20' })] }), clock);
     expect(rows.length).toBeLessThanOrEqual(6);
     expect(row(rows, 'water').texts).toEqual(['Weekly']);
     for (const r of rows) {
@@ -317,13 +326,13 @@ describe('buildCareRows without care block', () => {
 describe('last done', () => {
   it('stays null for a completed item without completed timestamp', () => {
     const completed = item('water', { status: 'completed' });
-    expect(row(buildCareRows(input({ items: [completed] }), now), 'water').lastDone).toBeNull();
+    expect(row(buildCareRows(input({ items: [completed] }), clock), 'water').lastDone).toBeNull();
   });
 
   it('prefers the event value over a completed item', () => {
     const completed = item('water', { status: 'completed', completed: '2026-10-30T09:00:00+01:00' });
     const water = row(
-      buildCareRows(input({ items: [completed], lastDone: { water: '2026-11-20T08:00:00+01:00' } }), now),
+      buildCareRows(input({ items: [completed], lastDone: { water: '2026-11-20T08:00:00+01:00' } }), clock),
       'water',
     );
     expect(water.lastDone).toBe('2026-11-20T08:00:00+01:00');
@@ -334,13 +343,13 @@ describe('last done', () => {
       item('water', { uid: 'bad', status: 'completed', completed: 'not a date' }),
       item('water', { uid: 'good', status: 'completed', completed: '2026-11-01T09:00:00+01:00' }),
     ];
-    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), now), 'water');
+    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), clock), 'water');
     expect(water.lastDone).toBe('2026-11-01T09:00:00+01:00');
   });
 
   it('treats an open item with an unparsable due as having no due', () => {
     const items = [item('water', { due: 'garbage' })];
-    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), now), 'water');
+    const water = row(buildCareRows(input({ care: careInfo({ water: 'interval' }), items }), clock), 'water');
     expect(water.status).toEqual({ kind: 'none' });
     expect(water.done).toEqual({ uids: ['uid-water'], emphasis: 'outlined' });
     expect(water.snooze).toBeNull();
@@ -351,7 +360,7 @@ describe('last done', () => {
       item('water', { uid: 'old', status: 'completed', completed: '2026-10-01T09:00:00+01:00' }),
       item('water', { uid: 'new', status: 'completed', completed: '2026-11-01T09:00:00+01:00' }),
     ];
-    expect(row(buildCareRows(input({ items }), now), 'water').lastDone).toBe('2026-11-01T09:00:00+01:00');
+    expect(row(buildCareRows(input({ items }), clock), 'water').lastDone).toBe('2026-11-01T09:00:00+01:00');
   });
 });
 
@@ -364,7 +373,7 @@ describe('progress and snooze on rows', () => {
           items: [item('water', { due: '2026-12-02' })],
           lastDone: { water: '2026-11-17' },
         }),
-        now,
+        clock,
       ),
       'water',
     );
@@ -379,7 +388,7 @@ describe('progress and snooze on rows', () => {
           items: [item('water', { due: '2026-12-02' })],
           lastDone: { water: '2026-11-17' },
         }),
-        now,
+        clock,
       ),
       'water',
     );
@@ -394,7 +403,7 @@ describe('progress and snooze on rows', () => {
     ['sensor', '2026-11-26', false],
     ['sensor', '2026-11-20', true],
   ] as const)('snooze in %s mode with due %s is set: %s', (mode, due, expectSet) => {
-    const rows = buildCareRows(input({ care: careInfo({ water: mode }), items: [item('water', { due })] }), now);
+    const rows = buildCareRows(input({ care: careInfo({ water: mode }), items: [item('water', { due })] }), clock);
     const snooze = row(rows, 'water').snooze;
     if (expectSet) {
       expect(snooze).toEqual({ uids: ['uid-water'], due });
@@ -406,49 +415,77 @@ describe('progress and snooze on rows', () => {
   it('has no snooze without a list', () => {
     const rows = buildCareRows(
       input({ care: careInfo({ water: 'interval' }, null), items: [item('water', { due: '2026-11-20' })] }),
-      now,
+      clock,
     );
     expect(row(rows, 'water').snooze).toBeNull();
   });
 
   it('snoozes repot rows too', () => {
-    const rows = buildCareRows(input({ items: [item('repot', { due: '2026-11-23' })] }), now);
+    const rows = buildCareRows(input({ items: [item('repot', { due: '2026-11-23' })] }), clock);
     expect(row(rows, 'repot').snooze).not.toBeNull();
   });
 });
 
 describe('progressFraction', () => {
   it('measures elapsed days of the interval', () => {
-    expect(progressFraction('2026-11-17', '2026-12-02', now)).toBeCloseTo(0.4);
+    expect(progressFraction('2026-11-17', '2026-12-02', clock)).toBeCloseTo(0.4);
   });
 
   it('is 1 when due has passed', () => {
-    expect(progressFraction('2026-11-01', '2026-11-20', now)).toBe(1);
+    expect(progressFraction('2026-11-01', '2026-11-20', clock)).toBe(1);
+  });
+
+  it('is 1 when due is not after last done', () => {
+    expect(progressFraction('2026-12-02', '2026-11-30', clock)).toBe(1);
+    expect(progressFraction('2026-11-30', '2026-11-30', clock)).toBe(1);
   });
 
   it('is null when either date is missing', () => {
-    expect(progressFraction(null, '2026-12-02', now)).toBeNull();
-    expect(progressFraction('2026-11-17', null, now)).toBeNull();
+    expect(progressFraction(null, '2026-12-02', clock)).toBeNull();
+    expect(progressFraction('2026-11-17', null, clock)).toBeNull();
   });
 });
 
 describe('snoozedDue', () => {
   it('counts from today when overdue', () => {
-    expect(snoozedDue('2026-11-20', 3, now)).toBe('2026-11-26');
+    expect(snoozedDue('2026-11-20', 3, clock)).toBe('2026-11-26');
   });
 
   it('counts from the current due when in the future', () => {
-    expect(snoozedDue('2026-12-02', 1, now)).toBe('2026-12-03');
+    expect(snoozedDue('2026-12-02', 1, clock)).toBe('2026-12-03');
   });
 
   it('counts from today without a due', () => {
-    expect(snoozedDue(null, 7, now)).toBe('2026-11-30');
+    expect(snoozedDue(null, 7, clock)).toBe('2026-11-30');
   });
 });
 
 describe('msUntilMidnight', () => {
-  it('counts to local midnight', () => {
-    expect(msUntilMidnight(new Date(2026, 10, 23, 23, 59, 30))).toBe(30000);
+  function at(iso: string, timeZone: string): Clock {
+    return { now: new Date(iso), timeZone };
+  }
+
+  it('counts to midnight in the given zone, not the browser\'s', () => {
+    expect(msUntilMidnight(at('2026-11-23T22:59:30Z', 'Europe/Oslo'))).toBe(30000);
+    expect(msUntilMidnight(at('2026-11-23T22:59:30Z', 'UTC'))).toBe(3630000);
+    expect(msUntilMidnight(at('2026-11-23T22:59:30Z', 'America/New_York'))).toBe(6 * 3600000 + 30000);
+  });
+
+  it('counts 25 hours on the day summer time ends', () => {
+    expect(msUntilMidnight(at('2026-10-24T22:00:00Z', 'Europe/Oslo'))).toBe(25 * 3600000);
+  });
+
+  it('counts 23 hours on the day summer time starts', () => {
+    expect(msUntilMidnight(at('2026-03-28T23:00:00Z', 'Europe/Oslo'))).toBe(23 * 3600000);
+  });
+
+  it('skips a midnight that summer time jumps over', () => {
+    // Chile moves 00:00 to 01:00 on 2026-09-06: the next day starts at 01:00
+    expect(msUntilMidnight(at('2026-09-05T15:00:00Z', 'America/Santiago'))).toBe(13 * 3600000);
+  });
+
+  it('rejects an unknown zone', () => {
+    expect(() => msUntilMidnight(at('2026-11-23T22:59:30Z', 'Mars/Olympus'))).toThrow();
   });
 });
 
@@ -463,22 +500,22 @@ describe('initiallyExpanded', () => {
 
 describe('formatCareDate', () => {
   it('formats a date-only value as day and short month', () => {
-    expect(formatCareDate('2026-12-02', 'en-GB')).toBe('2 Dec');
+    expect(formatCareDate('2026-12-02', 'en-GB', 'Europe/Oslo')).toBe('2 Dec');
   });
 
-  it('formats a timestamp by its local calendar day', () => {
-    const local = new Date(2026, 11, 2, 23, 30).toISOString();
-    expect(formatCareDate(local, 'en-GB')).toBe('2 Dec');
+  it('formats a timestamp by its calendar day in the zone', () => {
+    expect(formatCareDate('2026-12-02T23:30:00Z', 'en-GB', 'Europe/Oslo')).toBe('3 Dec');
+    expect(formatCareDate('2026-12-02T23:30:00Z', 'en-GB', 'America/New_York')).toBe('2 Dec');
   });
 });
 
 describe('predictionDays', () => {
   it('counts calendar days until the predicted time', () => {
-    expect(predictionDays(new Date(2026, 10, 26, 8, 0).toISOString(), now)).toBe(3);
+    expect(predictionDays('2026-11-26T08:00:00+01:00', clock)).toBe(3);
   });
 
   it('is zero when the prediction is already in the past', () => {
-    expect(predictionDays(new Date(2026, 10, 20, 8, 0).toISOString(), now)).toBe(0);
+    expect(predictionDays('2026-11-20T08:00:00+01:00', clock)).toBe(0);
   });
 });
 
@@ -566,40 +603,40 @@ describe('doneConfirmation', () => {
 
 describe('statusLabel', () => {
   it('has no label without a status', () => {
-    expect(statusLabel({ kind: 'none' }, now)).toBeNull();
+    expect(statusLabel({ kind: 'none' }, clock)).toBeNull();
   });
 
   it('says dry today for a prediction of zero days', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 23, 20, 0).toISOString() }, now))
+    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 23, 20, 0).toISOString() }, clock))
       .toEqual({ key: 'care_status_prediction_today' });
   });
 
   it('uses the singular for a prediction of one day', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 24, 8, 0).toISOString() }, now))
+    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 24, 8, 0).toISOString() }, clock))
       .toEqual({ key: 'care_status_prediction_one', date: new Date(2026, 10, 24, 8, 0).toISOString() });
   });
 
   it('counts days for a longer prediction', () => {
-    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 26, 8, 0).toISOString() }, now))
+    expect(statusLabel({ kind: 'prediction', at: new Date(2026, 10, 26, 8, 0).toISOString() }, clock))
       .toEqual({ key: 'care_status_prediction', n: 3, date: new Date(2026, 10, 26, 8, 0).toISOString() });
   });
 
   it('says tomorrow for a due date one day away', () => {
-    expect(statusLabel({ kind: 'due', days: 1, date: '2026-11-24' }, now))
+    expect(statusLabel({ kind: 'due', days: 1, date: '2026-11-24' }, clock))
       .toEqual({ key: 'care_status_due_tomorrow', date: '2026-11-24' });
   });
 
   it('counts days for a later due date', () => {
-    expect(statusLabel({ kind: 'due', days: 9, date: '2026-12-02' }, now))
+    expect(statusLabel({ kind: 'due', days: 9, date: '2026-12-02' }, clock))
       .toEqual({ key: 'care_status_due', n: 9, date: '2026-12-02' });
   });
 
   it('says due today', () => {
-    expect(statusLabel({ kind: 'due_today' }, now)).toEqual({ key: 'care_status_due_today' });
+    expect(statusLabel({ kind: 'due_today' }, clock)).toEqual({ key: 'care_status_due_today' });
   });
 
   it('counts overdue days', () => {
-    expect(statusLabel({ kind: 'overdue', days: 3 }, now)).toEqual({ key: 'care_status_overdue', n: 3 });
+    expect(statusLabel({ kind: 'overdue', days: 3 }, clock)).toEqual({ key: 'care_status_overdue', n: 3 });
   });
 });
 
@@ -636,25 +673,25 @@ describe('readings on rows', () => {
         moisture: { current: 18, min: 15, max: 60, unit: '%' },
         conductivity: { current: 164, min: 350, max: 2000, unit: 'μS/cm' },
       },
-    }), now);
+    }), clock);
     expect(row(rows, 'water').reading).toEqual({ value: 18, min: 15, unit: '%', barFraction: 3 / 45 });
     expect(row(rows, 'fertilize').reading).toEqual({ value: 164, min: 350, unit: 'μS/cm', barFraction: 0 });
     expect(row(rows, 'repot').reading).toBeNull();
   });
 
   it('has no reading without the sensor', () => {
-    expect(row(buildCareRows(input(), now), 'water').reading).toBeNull();
+    expect(row(buildCareRows(input(), clock), 'water').reading).toBeNull();
   });
 
   it('clamps the bar fraction at both ends', () => {
-    const above = buildCareRows(input({ readings: { moisture: { current: 80, min: 15, max: 60, unit: '%' } } }), now);
-    const below = buildCareRows(input({ readings: { moisture: { current: 5, min: 15, max: 60, unit: '%' } } }), now);
+    const above = buildCareRows(input({ readings: { moisture: { current: 80, min: 15, max: 60, unit: '%' } } }), clock);
+    const below = buildCareRows(input({ readings: { moisture: { current: 5, min: 15, max: 60, unit: '%' } } }), clock);
     expect(row(above, 'water').reading?.barFraction).toBe(1);
     expect(row(below, 'water').reading?.barFraction).toBe(0);
   });
 
   it('has no bar when min and max leave no range', () => {
-    const flat = buildCareRows(input({ readings: { moisture: { current: 20, min: 20, max: 20, unit: '%' } } }), now);
+    const flat = buildCareRows(input({ readings: { moisture: { current: 20, min: 20, max: 20, unit: '%' } } }), clock);
     expect(row(flat, 'water').reading?.barFraction).toBeNull();
   });
 });
@@ -730,7 +767,7 @@ describe('nextCareRows', () => {
       careRow('repot', { kind: 'overdue', days: 9 }),
       careRow('prune', { kind: 'due_today' }),
     ];
-    expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['repot', 'fertilize']);
+    expect(nextCareRows(rows, clock).map((r) => r.key)).toEqual(['repot', 'fertilize']);
   });
 
   it('shows at most two tasks', () => {
@@ -739,7 +776,7 @@ describe('nextCareRows', () => {
       careRow('fertilize', { kind: 'due', days: 2, date: '2026-11-25' }),
       careRow('prune', { kind: 'due', days: 3, date: '2026-11-26' }),
     ];
-    expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['water', 'fertilize']);
+    expect(nextCareRows(rows, clock).map((r) => r.key)).toEqual(['water', 'fertilize']);
   });
 
   it('ranks a predicted watering by its days left', () => {
@@ -747,7 +784,7 @@ describe('nextCareRows', () => {
       careRow('water', { kind: 'prediction', at: '2026-11-28T10:00:00+01:00' }),
       careRow('fertilize', { kind: 'due', days: 2, date: '2026-11-25' }),
     ];
-    expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['fertilize', 'water']);
+    expect(nextCareRows(rows, clock).map((r) => r.key)).toEqual(['fertilize', 'water']);
   });
 
   it('treats an active problem without a due date as due today', () => {
@@ -755,12 +792,12 @@ describe('nextCareRows', () => {
       careRow('water', { kind: 'due', days: 1, date: '2026-11-24' }),
       careRow('fertilize', { kind: 'none' }, true),
     ];
-    expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['fertilize', 'water']);
+    expect(nextCareRows(rows, clock).map((r) => r.key)).toEqual(['fertilize', 'water']);
   });
 
   it('keeps the row order for equally urgent tasks', () => {
     const rows = [careRow('water', { kind: 'due_today' }), careRow('fertilize', { kind: 'due_today' })];
-    expect(nextCareRows(rows, now).map((r) => r.key)).toEqual(['water', 'fertilize']);
+    expect(nextCareRows(rows, clock).map((r) => r.key)).toEqual(['water', 'fertilize']);
   });
 
   it('leaves out rows with nothing to do, and the Light and Soil rows', () => {
@@ -769,7 +806,7 @@ describe('nextCareRows', () => {
       careRow('light', { kind: 'none' }, true),
       careRow('soil', { kind: 'none' }),
     ];
-    expect(nextCareRows(rows, now)).toEqual([]);
+    expect(nextCareRows(rows, clock)).toEqual([]);
   });
 });
 
@@ -799,7 +836,7 @@ describe('buildTaskRows', () => {
   it('makes a row per open task of this plant, titled by its summary', () => {
     const rows = buildTaskRows(input({
       items: [item('task:fill_reservoir', { uid: 'r1', summary: 'Fill reservoir', due: today })],
-    }), now);
+    }), clock);
     expect(rows).toEqual([{
       key: 'task:fill_reservoir',
       alert: true,
@@ -816,14 +853,14 @@ describe('buildTaskRows', () => {
   });
 
   it('asks before Done and offers no snooze when the task is far off', () => {
-    const [far] = buildTaskRows(input({ items: [item('task:wipe', { due: '2026-12-10' })] }), now);
+    const [far] = buildTaskRows(input({ items: [item('task:wipe', { due: '2026-12-10' })] }), clock);
     expect(far.alert).toBe(false);
     expect(far.done?.emphasis).toBe('outlined');
     expect(far.snooze).toBeNull();
   });
 
   it('treats an open task without a date as due now', () => {
-    const [undated] = buildTaskRows(input({ items: [item('task:check')] }), now);
+    const [undated] = buildTaskRows(input({ items: [item('task:check')] }), clock);
     expect(undated.status).toEqual({ kind: 'due_today' });
     expect(undated.snooze).toBeNull();
   });
@@ -834,8 +871,8 @@ describe('buildTaskRows', () => {
       item('task:done', { status: 'completed', completed: '2026-11-20T10:00:00Z' }),
       item('water', { due: today }),
     ];
-    expect(buildTaskRows(input({ items }), now)).toEqual([]);
-    expect(buildTaskRows(input({ items: [item('task:x')], care: careInfo({}, null) }), now)).toEqual([]);
+    expect(buildTaskRows(input({ items }), clock)).toEqual([]);
+    expect(buildTaskRows(input({ items: [item('task:x')], care: careInfo({}, null) }), clock)).toEqual([]);
   });
 
   it('merges open items of one slug and records the last time it was done', () => {
@@ -844,7 +881,7 @@ describe('buildTaskRows', () => {
       item('task:wipe', { uid: 'w2', due: '2026-11-21', summary: 'Wipe the leaves' }),
       item('task:wipe', { uid: 'w0', status: 'completed', completed: '2026-10-20T10:00:00Z' }),
     ];
-    const [wipe] = buildTaskRows(input({ items }), now);
+    const [wipe] = buildTaskRows(input({ items }), clock);
     expect(wipe.status).toEqual({ kind: 'overdue', days: 2 });
     expect(wipe.done?.uids).toEqual(['w1', 'w2']);
     expect(wipe.task?.summary).toBe('Wipe the leaves');
@@ -856,12 +893,12 @@ describe('buildTaskRows', () => {
       item('task:later', { uid: 'l', due: '2026-11-30' }),
       item('task:now', { uid: 'n', due: '2026-11-22' }),
     ];
-    expect(buildTaskRows(input({ items }), now).map((r) => r.key)).toEqual(['task:now', 'task:later']);
+    expect(buildTaskRows(input({ items }), clock).map((r) => r.key)).toEqual(['task:now', 'task:later']);
   });
 
   it('competes for the next-care slots with the built-in rows', () => {
-    const [task] = buildTaskRows(input({ items: [item('task:fill', { due: '2026-11-21' })] }), now);
+    const [task] = buildTaskRows(input({ items: [item('task:fill', { due: '2026-11-21' })] }), clock);
     const water = { ...task, key: 'water' as const, task: undefined, status: { kind: 'due_today' as const } };
-    expect(nextCareRows([water, task], now).map((r) => r.key)).toEqual(['task:fill', 'water']);
+    expect(nextCareRows([water, task], clock).map((r) => r.key)).toEqual(['task:fill', 'water']);
   });
 });

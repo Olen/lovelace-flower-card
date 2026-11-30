@@ -6,6 +6,7 @@ import {
     careDatesFromStates,
     CareInfo,
     CareRow,
+    Clock,
     doneConfirmation,
     formatCareDate,
     isTaskKey,
@@ -27,6 +28,15 @@ interface TodoSubscriptionMessage {
 type CareHost = ReactiveControllerHost & HTMLElement;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Hass = any;
+
+/** The clock the cards render with: now, in Home Assistant's time zone. */
+export function careClock(hass: { config: { time_zone: string } }): Clock {
+    const timeZone = hass.config.time_zone;
+    if (!timeZone) {
+        throw new Error('hass.config.time_zone is missing');
+    }
+    return { now: new Date(), timeZone };
+}
 
 /** Live items of a set of to-do lists, one subscription per list. */
 export class TodoSubscriptions {
@@ -90,31 +100,52 @@ export class TodoSubscriptions {
     }
 }
 
-/** Re-renders the host just after midnight, so "today" moves. */
+/** Re-renders the host just after midnight in the given zone, so "today" moves. */
 export class MidnightRefresh implements ReactiveController {
     private host: ReactiveControllerHost;
     private timer: ReturnType<typeof setTimeout> | undefined;
+    private timeZone: string | undefined;
+    private connected = false;
 
     constructor(host: ReactiveControllerHost) {
         this.host = host;
         host.addController(this);
     }
 
+    /** The zone is known once `hass` arrives, and the timer is re-armed if it changes. */
+    setTimeZone(timeZone: string): void {
+        if (timeZone === this.timeZone) {
+            return;
+        }
+        this.timeZone = timeZone;
+        this.arm();
+    }
+
     hostConnected(): void {
+        this.connected = true;
         this.arm();
     }
 
     hostDisconnected(): void {
-        clearTimeout(this.timer);
-        this.timer = undefined;
+        this.connected = false;
+        this.disarm();
     }
 
     private arm(): void {
-        clearTimeout(this.timer);
+        this.disarm();
+        if (!this.connected || this.timeZone === undefined) {
+            return;
+        }
+        const clock: Clock = { now: new Date(), timeZone: this.timeZone };
         this.timer = setTimeout(() => {
             this.host.requestUpdate();
             this.arm();
-        }, msUntilMidnight(new Date()));
+        }, msUntilMidnight(clock));
+    }
+
+    private disarm(): void {
+        clearTimeout(this.timer);
+        this.timer = undefined;
     }
 }
 
@@ -187,8 +218,8 @@ export function careRowTitle(hass: Hass, row: CareRow): string {
     return localize(hass, `care_row_${row.key}`);
 }
 
-export function careStatusText(hass: Hass, row: CareRow, now: Date): string {
-    const label = statusLabel(row.status, now);
+export function careStatusText(hass: Hass, row: CareRow, clock: Clock): string {
+    const label = statusLabel(row.status, clock);
     if (label === null) {
         return '';
     }
@@ -197,7 +228,7 @@ export function careStatusText(hass: Hass, row: CareRow, now: Date): string {
         values.n = label.n;
     }
     if (label.date !== undefined) {
-        values.date = formatCareDate(label.date, getHassLanguage(hass));
+        values.date = formatCareDate(label.date, getHassLanguage(hass), clock.timeZone);
     }
     return localizeWith(hass, label.key, values);
 }
@@ -213,7 +244,8 @@ export function pressCareDone(hass: Hass, dialog: ConfirmDoneDialog, list: strin
     if (confirmation.date === null) {
         text = localize(hass, 'care_confirm_early_undated');
     } else {
-        text = localizeWith(hass, 'care_confirm_early', { date: formatCareDate(confirmation.date, getHassLanguage(hass)) });
+        const date = formatCareDate(confirmation.date, getHassLanguage(hass), careClock(hass).timeZone);
+        text = localizeWith(hass, 'care_confirm_early', { date });
     }
     dialog.ask(text, () => completeCareRow(hass, list, row, cardName));
 }
@@ -233,7 +265,7 @@ export function snoozeCareRow(hass: Hass, list: string, row: CareRow, days: numb
     if (snooze === null) {
         throw new Error(`Cannot snooze the ${row.key} row`);
     }
-    const dueDate = snoozedDue(snooze.due, days, new Date());
+    const dueDate = snoozedDue(snooze.due, days, careClock(hass));
     for (const uid of snooze.uids) {
         hass.callService('todo', 'update_item', { item: uid, due_date: dueDate }, { entity_id: list })
             .catch((err: unknown) => console.warn(`${cardName}: Failed to snooze ${row.key}:`, err));
@@ -242,7 +274,7 @@ export function snoozeCareRow(hass: Hass, list: string, row: CareRow, days: numb
 
 /** Care state for one plant: the care block, its to-do items, Done, snooze and the early-Done dialog. */
 export class CareTasksController implements ReactiveController {
-    hass?: Hass;
+    private _hass?: Hass;
     // undefined until plant/get_info has answered; null when plant sends no care block
     care: CareInfo | null | undefined = undefined;
     readings: Readings = {};
@@ -251,14 +283,24 @@ export class CareTasksController implements ReactiveController {
     private cardName: string;
     private todo: TodoSubscriptions;
     private dialog: ConfirmDoneDialog;
+    private midnight: MidnightRefresh;
 
     constructor(host: CareHost, cardName: string) {
         this.host = host;
         this.cardName = cardName;
         this.todo = new TodoSubscriptions(cardName, () => host.requestUpdate());
         this.dialog = new ConfirmDoneDialog(host);
-        new MidnightRefresh(host);
+        this.midnight = new MidnightRefresh(host);
         host.addController(this);
+    }
+
+    get hass(): Hass {
+        return this._hass;
+    }
+
+    set hass(hass: Hass) {
+        this._hass = hass;
+        this.midnight.setTimeZone(hass.config.time_zone);
     }
 
     hostConnected(): void {
@@ -277,7 +319,7 @@ export class CareTasksController implements ReactiveController {
         this.host.requestUpdate();
     }
 
-    rows(stateObj: HomeAssistantEntity, now: Date): CareRow[] {
+    rows(stateObj: HomeAssistantEntity, clock: Clock): CareRow[] {
         const care = this.care ?? null;
         const dates = careDatesFromStates(care, this.hass.states);
         const list = care?.todo_list ?? null;
@@ -290,11 +332,11 @@ export class CareTasksController implements ReactiveController {
             nextWatering: dates.nextWatering,
             readings: this.readings,
         };
-        return [...buildCareRows(input, now), ...buildTaskRows(input, now)];
+        return [...buildCareRows(input, clock), ...buildTaskRows(input, clock)];
     }
 
-    statusText(row: CareRow, now: Date): string {
-        return careStatusText(this.hass, row, now);
+    statusText(row: CareRow, clock: Clock): string {
+        return careStatusText(this.hass, row, clock);
     }
 
     pressDone(row: CareRow): void {

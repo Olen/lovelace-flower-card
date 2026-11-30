@@ -1,4 +1,4 @@
-import { CareRow, CareType, daysUntilCare, isTaskKey } from './model';
+import { CareRow, CareType, Clock, daysUntilCare, isTaskKey } from './model';
 
 export interface RegistryEntity {
   area_id?: string | null;
@@ -167,7 +167,7 @@ export function agendaTasks(
   careTypes: Set<CareType>,
   showPredictions: boolean,
   showTasks: boolean,
-  now: Date,
+  clock: Clock,
 ): AgendaTask[] {
   const tasks: AgendaTask[] = [];
   const shared = new Map<string, AgendaTask>();
@@ -187,7 +187,7 @@ export function agendaTasks(
       if (isPrediction && !showPredictions) {
         continue;
       }
-      const days = daysUntilCare(row, now);
+      const days = daysUntilCare(row, clock);
       if (days === null) {
         continue;
       }
