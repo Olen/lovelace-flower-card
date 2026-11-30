@@ -1,6 +1,6 @@
 import { HTMLTemplateResult, html, nothing } from 'lit';
-import { CareRow, DoneAction } from './model';
-import { HassLanguageContext, localize } from '../localize/localize';
+import { CareRow, Clock, DoneAction, earliestSnoozeDate, skipInterval } from './model';
+import { HassLanguageContext, localize, localizeWith } from '../localize/localize';
 
 export const SNOOZE_CHOICES: { days: number; label: string }[] = [
     { days: 1, label: 'care_snooze_1d' },
@@ -60,17 +60,57 @@ export function renderRowActions(hass: HassLanguageContext, row: CareRow, handle
         </span>`;
 }
 
-/** The +1 day / +3 days / +1 week choices under a row whose snooze menu is open. */
-export function renderSnoozeMenu(hass: HassLanguageContext, row: CareRow, open: boolean, snooze: (days: number) => void): HTMLTemplateResult | typeof nothing {
+export interface SnoozeMenuHandlers {
+    snooze: (days: number) => void;
+    snoozeUntil: (date: string) => void;
+    skip: () => void;
+}
+
+function submitDate(snoozeUntil: (date: string) => void): (event: SubmitEvent) => void {
+    return (event: SubmitEvent) => {
+        event.preventDefault();
+        const form = event.currentTarget as HTMLFormElement;
+        const input = form.elements.namedItem('date') as HTMLInputElement;
+        snoozeUntil(input.value);
+    };
+}
+
+function renderSkip(hass: HassLanguageContext, row: CareRow, skip: () => void): HTMLTemplateResult | typeof nothing {
+    const interval = skipInterval(row);
+    if (interval === null) {
+        return nothing;
+    }
+    const hint = localizeWith(hass, 'care_skip_hint', { n: interval });
+    return html`
+        <button class="care-button outlined" title="${hint}" aria-label="${hint}" @click="${stopped(skip)}">
+            ${localize(hass, 'care_skip')}
+        </button>`;
+}
+
+/** The +1 day / +3 days / +1 week choices, Skip on a schedule, and a date field under a row whose snooze menu is open. */
+export function renderSnoozeMenu(
+    hass: HassLanguageContext,
+    row: CareRow,
+    open: boolean,
+    clock: Clock,
+    handlers: SnoozeMenuHandlers,
+): HTMLTemplateResult | typeof nothing {
     // The row may have lost its snooze (Done, or an update) while the menu was open
     if (!open || row.snooze === null) {
         return nothing;
     }
+    // A native date field: HA's own date picker is not loaded on every dashboard
     return html`
         <div class="care-snooze-menu">
             ${SNOOZE_CHOICES.map((choice) => html`
-                <ha-button size="s" appearance="outlined" @click="${stopped(() => snooze(choice.days))}">
+                <ha-button size="s" appearance="outlined" @click="${stopped(() => handlers.snooze(choice.days))}">
                     +${localize(hass, choice.label)}
                 </ha-button>`)}
+            ${renderSkip(hass, row, handlers.skip)}
+            <form class="care-snooze-date" @submit="${submitDate(handlers.snoozeUntil)}">
+                <input type="date" name="date" required min="${earliestSnoozeDate(clock)}"
+                    aria-label="${localize(hass, 'care_snooze_pick')}" title="${localize(hass, 'care_snooze_pick')}">
+                <button type="submit" class="care-button outlined">${localize(hass, 'care_snooze_set')}</button>
+            </form>
         </div>`;
 }
