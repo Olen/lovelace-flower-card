@@ -367,13 +367,19 @@ export default class FlowerCareCard extends LitElement {
             </div>`;
     }
 
+    willUpdate(): void {
+        // A plant that is gone takes its open dialogs with it
+        if (this.config && this._hass && !this.stateObj) {
+            this.careTasks.closeDialogs();
+            this._careDialogOpen = false;
+            this._imageDialogOpen = false;
+        }
+    }
+
     render(): HTMLTemplateResult {
         if (!this.config || !this._hass) return html``;
 
         if (!this.stateObj) {
-            this.careTasks.closeDialogs();
-            this._careDialogOpen = false;
-            this._imageDialogOpen = false;
             return html`
                 <hui-warning>
                 ${this._hass.localize('ui.panel.lovelace.warning.entity_not_found', { entity: this.config.entity })}
