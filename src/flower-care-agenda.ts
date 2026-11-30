@@ -182,9 +182,9 @@ export default class FlowerCareAgenda extends LitElement {
 
     private registry(): Registry {
         return {
-            entities: this._hass.entities ?? {},
-            devices: this._hass.devices ?? {},
-            areas: this._hass.areas ?? {},
+            entities: this._hass.entities,
+            devices: this._hass.devices,
+            areas: this._hass.areas,
         };
     }
 
@@ -306,7 +306,7 @@ export default class FlowerCareAgenda extends LitElement {
         if (areaId === null || areaId === '') {
             return localize(this._hass, 'agenda_no_area');
         }
-        return this._hass.areas?.[areaId]?.name ?? areaId;
+        return this._hass.areas[areaId]?.name ?? areaId;
     }
 
     private cardTitle(): string {
@@ -317,7 +317,7 @@ export default class FlowerCareAgenda extends LitElement {
             return this.areaName(this.config.area);
         }
         if (this.config?.floor) {
-            return this._hass.floors?.[this.config.floor]?.name ?? this.config.floor;
+            return this._hass.floors[this.config.floor]?.name ?? this.config.floor;
         }
         return localize(this._hass, 'agenda_title_default');
     }
