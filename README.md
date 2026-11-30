@@ -269,7 +269,7 @@ The flower care card, the agenda and the next care tasks line show care tasks th
 - **The cards show and update the tasks.** They read the open tasks and when each was last done from the plant, and refresh as soon as the to-do list changes. **Done**, snooze and **Skip** change the items in the to-do list, so the list in Home Assistant always shows the same as the cards.
 - **Done on an earlier day** uses the plant's `plant.mark_cared` action, so the plant records the care on that day and plans the next task from it.
 
-The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks-preview) explains how the plant sets up and plans the tasks.
+The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks) explains how the plant sets up and plans the tasks.
 
 ---
 
@@ -318,7 +318,7 @@ The advice comes from [OpenPlantbook](https://open.plantbook.io/) and is shown a
 
 ### Sensor or schedule
 
-How a task row behaves depends on how the plant is set up. You choose with the plant's **"Use … as problem trigger"** checkboxes and the intervals under **Care tasks**. The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks-preview) explains the details.
+How a task row behaves depends on how the plant is set up. You choose with the plant's **"Use … as problem trigger"** checkboxes and the intervals under **Care tasks**. The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant#-care-tasks) explains the details.
 
 - **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. The task closes by itself when the sensor sees that you watered or fertilized. The **Done** button is always outlined here and asks first ("The sensor has not seen a watering. Mark as done anyway?"), for the times the sensor missed it.
 - **On a schedule** (checkbox unchecked, interval set): the row shows when the next task is due, with a bar running from the last time it was done to the due date, and a **Done** button.
