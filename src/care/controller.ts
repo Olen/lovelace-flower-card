@@ -207,7 +207,7 @@ function todoListOf(result: Record<string, unknown> | undefined): string | null 
     return care?.todo_list ?? null;
 }
 
-/** `plant/get_info` results shared by every card showing a plant, fetched once a minute per plant and whenever its list changes. */
+/** `plant/get_info` results shared by every card showing a plant, fetched at most once per max age and whenever its list changes. */
 export class PlantInfoCache {
     private entries = new Map<string, PlantInfoEntry>();
 
@@ -232,14 +232,14 @@ export class PlantInfoCache {
         }
     }
 
-    /** Fetches the plant's info for its listeners unless it was fetched within the last minute. */
-    refresh(hass: CareHass, plant: string, cardName: string): void {
+    /** Fetches the plant's info for its listeners unless a fetch is out or the last one is younger than the max age. */
+    refresh(hass: CareHass, plant: string, cardName: string, maxAgeMs: number = PLANT_INFO_INTERVAL_MS): void {
         const entry = this.entries.get(plant);
         // Nobody listens (a card not on the page yet), so nothing would ever release the entry
         if (entry === undefined) {
             return;
         }
-        if (Date.now() <= entry.fetchedAt + PLANT_INFO_INTERVAL_MS) {
+        if (entry.fetching || Date.now() <= entry.fetchedAt + maxAgeMs) {
             return;
         }
         this.fetch(hass, plant, entry, cardName);
@@ -567,18 +567,22 @@ export class CareTasksController implements ReactiveController {
     // The latest plant/get_info failed; `care` keeps the last good answer
     careError = false;
     readings: Readings = {};
+    // The whole plant/get_info result, for a card that also draws the readings
+    plantInfo: Record<string, unknown> | undefined = undefined;
 
     private host: CareHost;
     private cardName: string;
+    private plantInfoMaxAgeMs: number;
     private plant: string | undefined;
     private todo: TodoSubscriptions;
     private dialog: ConfirmDoneDialog;
     private midnight: MidnightRefresh;
     private onPlantInfo: PlantInfoListener = (update) => this.takePlantInfo(update);
 
-    constructor(host: CareHost, cardName: string) {
+    constructor(host: CareHost, cardName: string, plantInfoMaxAgeMs: number = PLANT_INFO_INTERVAL_MS) {
         this.host = host;
         this.cardName = cardName;
+        this.plantInfoMaxAgeMs = plantInfoMaxAgeMs;
         this.todo = new TodoSubscriptions(cardName, () => host.requestUpdate());
         this.dialog = new ConfirmDoneDialog(host);
         this.midnight = new MidnightRefresh(host);
@@ -591,7 +595,7 @@ export class CareTasksController implements ReactiveController {
         this.midnight.setTimeZone(hass.config.time_zone);
         this.watchPlant(plant);
         if (plant !== undefined) {
-            plantInfoCache.refresh(hass, plant, this.cardName);
+            plantInfoCache.refresh(hass, plant, this.cardName, this.plantInfoMaxAgeMs);
         }
         this.syncTodoSubscription();
     }
@@ -601,7 +605,7 @@ export class CareTasksController implements ReactiveController {
             plantInfoCache.listen(this.plant, this.onPlantInfo);
             // The cache forgot the plant if this was its last card while disconnected
             if (this.hass !== undefined) {
-                plantInfoCache.refresh(this.hass, this.plant, this.cardName);
+                plantInfoCache.refresh(this.hass, this.plant, this.cardName, this.plantInfoMaxAgeMs);
             }
         }
         this.syncTodoSubscription();
@@ -624,6 +628,7 @@ export class CareTasksController implements ReactiveController {
 
     /** Takes a `plant/get_info` result. */
     setPlantInfo(result: Record<string, unknown>): void {
+        this.plantInfo = result;
         this.care = (result.care as CareInfo | undefined) ?? null;
         this.readings = readingsFromPlantInfo(result);
         this.syncTodoSubscription();
@@ -720,6 +725,7 @@ export class CareTasksController implements ReactiveController {
         this.care = undefined;
         this.careError = false;
         this.readings = {};
+        this.plantInfo = undefined;
         // The old plant's list would otherwise stay subscribed until the new plant's info arrives
         this.todo.close();
         // An open early-Done question would complete the old plant's items
