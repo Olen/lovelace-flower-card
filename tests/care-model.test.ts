@@ -512,6 +512,12 @@ describe('built-in rows from plant\'s open items and last done', () => {
       { id: 't', key: 'task:fill', summary: 'Fill cistern' },
     ]);
   });
+  it('takes care done today from last done when the plant has no to-do list', () => {
+    const care = reported({ todo_list: null, last_done: { water: '2026-11-23', fertilize: null, repot: null, prune: null } });
+    expect(completedToday(input({ care }), clock)).toEqual([
+      { id: `${PLANT}|water`, key: 'water', summary: null },
+    ]);
+  });
 });
 
 describe('progress and snooze on rows', () => {

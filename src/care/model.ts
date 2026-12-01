@@ -1007,12 +1007,15 @@ function careTypesDoneToday(plantEntityId: string, lastDone: Record<CareType, st
 /** The plant's care done today: built-in types from plant's last_done, else (and custom tasks always) from items completed today. */
 export function completedToday(input: CareRowInput, clock: Clock): CompletedCare[] {
   const care = input.care;
-  if (care === null || care.todo_list === null) {
+  if (care === null) {
     return [];
   }
   const today = calendarDay(todayOf(clock));
   const lastDone = care.last_done;
   const completed = lastDone === undefined ? [] : careTypesDoneToday(input.plantEntityId, lastDone, today, clock.timeZone);
+  if (care.todo_list === null) {
+    return completed;
+  }
   for (const rawItem of input.items) {
     if (rawItem.status !== 'completed') {
       continue;
