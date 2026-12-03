@@ -92,7 +92,7 @@ function renderSkip(hass: HassLanguageContext, row: CareRow, skip: () => void): 
     }
     const hint = localizeWith(hass, 'care_skip_hint', { n: interval });
     return html`
-        <ha-button size="s" appearance="outlined" title="${hint}" aria-label="${hint}" @click="${stopped(skip)}">
+        <ha-button size="s" appearance="outlined" title="${hint}" @click="${stopped(skip)}">
             ${localize(hass, 'care_skip')}
         </ha-button>`;
 }

@@ -402,6 +402,26 @@ describe('PlantInfoCache', () => {
     expect(listener).toHaveBeenLastCalledWith({ result: { care: { todo_list: LIST, version: 3 } }, failed: false });
   });
 
+  it('fetches as often as a card\'s max age allows, but not while a fetch is out', async () => {
+    vi.useFakeTimers();
+    const hass = fakeHass();
+    const answers: ((reply: { result: Record<string, unknown> }) => void)[] = [];
+    hass.ws.mockImplementation(() => new Promise((resolve) => { answers.push(resolve); }));
+    const cache = new PlantInfoCache();
+    cache.listen(PLANT, vi.fn());
+    cache.refresh(hass, PLANT, 'A', 1000);
+
+    vi.advanceTimersByTime(1001);
+    cache.refresh(hass, PLANT, 'A', 1000);
+    expect(hass.ws).toHaveBeenCalledTimes(1);
+
+    answers[0]({ result });
+    await settle();
+    expect(hass.ws).toHaveBeenCalledTimes(1);
+    cache.refresh(hass, PLANT, 'A', 1000);
+    expect(hass.ws).toHaveBeenCalledTimes(2);
+  });
+
   it('tells a listener about a failure before any result', async () => {
     const hass = fakeHass();
     hass.ws.mockRejectedValue(new Error('plant gone'));

@@ -24,6 +24,9 @@ console.info(
 );
 
 
+// The bars follow live readings, so their plant/get_info is refreshed this often at most
+const READINGS_MAX_AGE_MS = 1000;
+
 // Suggests flower-card in Home Assistant's card picker when a plant entity is
 // selected (HA 2026.6+). Returns null for any non-plant entity so the card only
 // appears where it makes sense.
@@ -68,7 +71,17 @@ export default class FlowerCard extends LitElement {
     // Only with show_next_care: it subscribes to the plant's to-do list
     private careTasks: CareTasksController | undefined;
 
-    plantinfo: PlantInfo = { result: {} };
+    private ownPlantInfo: PlantInfo = { result: {} };
+
+    /** The bars' readings: the care controller's shared fetch when it runs, else the card's own. */
+    get plantinfo(): PlantInfo {
+        if (this.careTasks === undefined) {
+            return this.ownPlantInfo;
+        }
+        const result = this.careTasks.plantInfo ?? {};
+        return { result: result as PlantInfo['result'] };
+    }
+
     set hass(hass: HomeAssistant) {
         this._hass = hass;
         this.careTasks?.update(hass, this.config?.entity);
@@ -81,8 +94,8 @@ export default class FlowerCard extends LitElement {
             this._resolveEntityPicture(hass, entityPicture);
         }
 
-        // Only fetch once every second at max. HA is flooded with websocket requests
-        if (Date.now() > this.previousFetchDate + 1000) {
+        // With show_next_care the care controller fetches for the bars too; at most once a second, HA is flooded otherwise
+        if (this.careTasks === undefined && Date.now() > this.previousFetchDate + READINGS_MAX_AGE_MS) {
             this.previousFetchDate = Date.now();
             this.get_data(hass).then(() => {
                 this.requestUpdate();
@@ -240,7 +253,7 @@ export default class FlowerCard extends LitElement {
     private syncCareTasks(): void {
         const wanted = this.config?.show_next_care === true;
         if (wanted && this.careTasks === undefined) {
-            this.careTasks = new CareTasksController(this, 'Flower card');
+            this.careTasks = new CareTasksController(this, 'Flower card', READINGS_MAX_AGE_MS);
             if (this._hass) {
                 this.careTasks.update(this._hass, this.config?.entity);
             }
@@ -359,14 +372,14 @@ export default class FlowerCard extends LitElement {
 
     async get_data(hass: HomeAssistant): Promise<void> {
         try {
-            this.plantinfo = await hass.callWS({
+            this.ownPlantInfo = await hass.callWS({
                 type: "plant/get_info",
                 entity_id: this.config?.entity,
             });
         } catch (err) {
             console.warn(`Flower card: Failed to fetch data for ${this.config?.entity}:`, err);
-            if (!this.plantinfo || !this.plantinfo.result || Object.keys(this.plantinfo.result).length === 0) {
-                this.plantinfo = { result: {} };
+            if (!this.ownPlantInfo || !this.ownPlantInfo.result || Object.keys(this.ownPlantInfo.result).length === 0) {
+                this.ownPlantInfo = { result: {} };
             }
         }
     }
