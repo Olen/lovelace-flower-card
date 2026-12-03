@@ -9,7 +9,6 @@ on:
 
 permissions:
   contents: write
-  pull-requests: write
 
 jobs:
   release:
@@ -26,6 +25,8 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.workflow_run.head_sha }}
+          # The deploy key may bypass main's required checks; GITHUB_TOKEN may not
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: "📋 Check if package.json changed"
         id: check_package
@@ -83,25 +84,17 @@ jobs:
           fi
         if: steps.check_package.outputs.changed == 'true' && steps.check_tag.outputs.exists != 'true'
 
-      - name: "🔀 Create PR with built files"
+      - name: "🔀 Push built files to main"
         run: |
-          BRANCH_NAME="build/v${{ env.COMPONENT_VERSION }}"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH_NAME"
           git add flower-card.js flower-card.js.gz
-          git commit -m "Build flower-card.js for v${{ env.COMPONENT_VERSION }} [skip ci]"
-          git push origin "$BRANCH_NAME"
-          gh pr create --title "Build flower-card.js for v${{ env.COMPONENT_VERSION }}" \
-            --body "Auto-generated PR to update built files for release v${{ env.COMPONENT_VERSION }}
-
-          [skip ci]" \
-            --base main \
-            --head "$BRANCH_NAME" \
-            --label release
-          gh pr merge "$BRANCH_NAME" --merge --admin --delete-branch
+          git commit -m "Build flower-card.js for v${VERSION} [skip ci]"
+          git fetch origin main
+          git rebase origin/main
+          git push origin HEAD:main
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ env.COMPONENT_VERSION }}
         if: steps.check_package.outputs.changed == 'true' && steps.check_tag.outputs.exists != 'true' && steps.check_build.outputs.changed == 'true'
 
       - name: "🏷️ Create new tag"

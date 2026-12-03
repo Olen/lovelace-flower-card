@@ -16,7 +16,7 @@ npm run build       # lint + webpack → flower-card.js (+ .gz)
 
 > **Do not commit rebuilt `flower-card.js` / `flower-card.js.gz` in a feature PR.**
 > The **Auto Release** workflow rebuilds and commits the bundle at release time
-> (it opens and auto-merges a `build/v<version>` PR with the artifact). Change the
+> (it pushes the build straight to `main` with a deploy key, which may bypass the required checks). Change the
 > TypeScript sources under `src/`; leave the built files to CI.
 
 ## Translations
