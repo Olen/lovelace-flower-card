@@ -18,6 +18,7 @@ jobs:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
       github.event.workflow_run.head_repository.full_name == github.repository
     steps:
       - name: "✏️ Checkout code"
@@ -25,8 +26,6 @@ jobs:
         with:
           fetch-depth: 0
           ref: ${{ github.event.workflow_run.head_sha }}
-          # The deploy key may bypass main's required checks; GITHUB_TOKEN may not
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - name: "📋 Check if package.json changed"
         id: check_package
@@ -92,9 +91,18 @@ jobs:
           git commit -m "Build flower-card.js for v${VERSION} [skip ci]"
           git fetch origin main
           git rebase origin/main
-          git push origin HEAD:main
+          # The deploy key may bypass main's required checks; GITHUB_TOKEN may not.
+          # It is loaded only here, after npm ci and the build have run.
+          KEY="$RUNNER_TEMP/deploy_key"
+          install -m 600 /dev/null "$KEY"
+          printf '%s\n' "$DEPLOY_KEY" > "$KEY"
+          curl -fsS https://api.github.com/meta | jq -r '.ssh_keys[] | "github.com " + .' > "$RUNNER_TEMP/known_hosts"
+          GIT_SSH_COMMAND="ssh -i $KEY -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes" \
+            git push "git@github.com:${GITHUB_REPOSITORY}.git" HEAD:main
+          rm -f "$KEY"
         env:
           VERSION: ${{ env.COMPONENT_VERSION }}
+          DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
         if: steps.check_package.outputs.changed == 'true' && steps.check_tag.outputs.exists != 'true' && steps.check_build.outputs.changed == 'true'
 
       - name: "🏷️ Create new tag"
