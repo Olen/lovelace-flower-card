@@ -3,19 +3,21 @@ name: "Test & Lint"
 
 on:
   # Every PR is tested, also PRs stacked on a feature branch; push runs only on
-  # main, which the Auto Release workflow keys on.
+  # main, which the Auto Release workflow keys on (by this workflow's name).
   push:
     branches:
       - main
   pull_request:
+  schedule:
+    - cron: "0 0 15 * *"
 
 # Least-privilege: this workflow only checks out and builds.
 permissions:
   contents: read
 
 jobs:
-  test:
-    name: "Test & Lint"
+  lint:
+    name: "Lint"
     runs-on: "ubuntu-latest"
     steps:
       - name: "Checkout code"
@@ -32,6 +34,22 @@ jobs:
 
       - name: "Run linter"
         run: npm run lint
+
+  test:
+    name: "Tests"
+    runs-on: "ubuntu-latest"
+    steps:
+      - name: "Checkout code"
+        uses: actions/checkout@v7
+
+      - name: "Setup Node.js"
+        uses: actions/setup-node@v7
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+
+      - name: "Install dependencies"
+        run: npm ci
 
       - name: "Run tests"
         run: npm run test

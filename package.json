@@ -15,8 +15,7 @@
     "custom-card-helpers": "^2.2.1",
     "home-assistant-js-websocket": "^9.9.0",
     "lit": "^3.3.3",
-    "webpack": "^5.113.0",
-    "yarn": "^1.22.22"
+    "webpack": "^5.113.0"
   },
   "scripts": {
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\"",
@@ -25,7 +24,7 @@
     "test:zones": "for zone in UTC Pacific/Auckland America/Los_Angeles; do echo \"TZ=$zone\"; TZ=$zone vitest run || exit 1; done",
     "test:coverage": "vitest run --coverage",
     "dev": "webpack -c webpack.config.js",
-    "build": "yarn lint && webpack -c webpack.config.js"
+    "build": "npm run lint && webpack -c webpack.config.js"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,7 +34,7 @@
     "ts-loader": "^9.6.2",
     "typescript": "<6.1.0",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.0.5",
+    "vitest": "^5.1.2",
     "webpack-cli": "^7.3.1"
   }
 }
