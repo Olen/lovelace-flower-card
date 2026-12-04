@@ -1,4 +1,4 @@
-import { HassEntity } from "home-assistant-js-websocket";
+import { HassEntityState } from "home-assistant-js-websocket";
 import { DisplayedAttribute, DisplayedAttributes, ExtraBar } from "../types/flower-card-types";
 import { numericState } from "./utils";
 
@@ -43,9 +43,9 @@ export function validateExtraBars(bars: unknown): void {
 /** One bar per configured entity; a missing or non-numeric entity gives an unavailable bar. */
 export function extraBarAttributes(
     bars: ExtraBar[],
-    states: Record<string, HassEntity | undefined>,
-    formatValue: (state: HassEntity) => string,
-    displayName: (state: HassEntity) => string,
+    states: Record<string, HassEntityState | undefined>,
+    formatValue: (state: HassEntityState) => string,
+    displayName: (state: HassEntityState) => string,
 ): DisplayedAttributes {
     const displayed: DisplayedAttributes = {};
     bars.forEach((bar, index) => {

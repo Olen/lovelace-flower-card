@@ -1,6 +1,6 @@
 import { DisplayType, DisplayedAttribute, DisplayedAttributes, ExtraBadge, Limits } from "../types/flower-card-types";
 import { HTMLTemplateResult, TemplateResult, html } from "lit";
-import { HassEntity } from "home-assistant-js-websocket";
+import { HassEntityState } from "home-assistant-js-websocket";
 import { FrontendLocaleData, formatNumber } from "custom-card-helpers";
 import { careFields, careIcons, default_show_bars, getCareFields } from "./constants";
 import { getHassLanguage, localize, localizeReading } from "../localize/localize";
@@ -368,7 +368,7 @@ export const renderExtraBadges = (card: BadgeHost) => {
 }
 
 // HA's own formatter writes durations and money with their unit, which the bar shows separately.
-const formatBarValue = (card: FlowerCard, state: HassEntity): string =>
+const formatBarValue = (card: FlowerCard, state: HassEntityState): string =>
     formatStateNumber(state, card._hass.locale, card._hass.entities[state.entity_id]?.display_precision);
 
 export const renderAttributes = (card: FlowerCard): TemplateResult[] => {
