@@ -1,5 +1,5 @@
 import { LovelaceCardConfig } from "custom-card-helpers";
-import { HassEntity } from "home-assistant-js-websocket";
+import { HassEntityState } from "home-assistant-js-websocket";
 
 export interface ExtraBar {
     entity: string;   // Any entity with a numeric state
@@ -92,7 +92,7 @@ export interface EntitySuggestion<Config extends LovelaceCardConfig = FlowerCard
     config: Config;
 }
 
-export interface HomeAssistantEntity extends HassEntity {
+export interface HomeAssistantEntity extends HassEntityState {
     entity_id: string;
     state: string;
 }
