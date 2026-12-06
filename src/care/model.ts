@@ -524,17 +524,25 @@ function textsOf(key: RowKey, attributes: Record<string, unknown>): string[] {
   return [];
 }
 
-function problemRows(attributes: Record<string, unknown>): Set<RowKey> {
-  const rows = new Set<RowKey>();
+type ProblemLevel = 'Low' | 'High';
+
+function problemLevels(attributes: Record<string, unknown>): Map<RowKey, ProblemLevel> {
+  const rows = new Map<RowKey, ProblemLevel>();
   const problems = attributes['problems'];
   if (!Array.isArray(problems)) {
     return rows;
   }
-  for (const problem of problems as { sensor_type?: string }[]) {
+  for (const problem of problems as { sensor_type?: string; status?: string }[]) {
     const row = PROBLEM_ROW[problem.sensor_type ?? ''];
-    if (row) {
-      rows.add(row);
+    if (!row) {
+      continue;
     }
+    // Older plants omit status; they only reported a problem when care was due.
+    const level: ProblemLevel = problem.status === 'High' ? 'High' : 'Low';
+    if (rows.get(row) === 'Low') {
+      continue;
+    }
+    rows.set(row, level);
   }
   return rows;
 }
@@ -565,7 +573,7 @@ function statusOfDue(due: string, clock: Clock): RowStatus {
 }
 
 /**
- * A problem with no open item is due today, unless care was recorded and the sensor has not had time to show it.
+ * A low reading with no open item is due today, unless care was recorded and the sensor has not had time to show it.
  *
  * Moisture shows a watering at once. Fertilizer shows in the conductivity only once water reaches it,
  * so a fertilizing waits for the next watering (or is that watering).
@@ -732,7 +740,7 @@ function careTypeState(key: CareType, input: CareRowInput): CareTypeState {
 function buildCareTypeRow(
   key: CareType,
   input: CareRowInput,
-  problems: Set<RowKey>,
+  problems: Map<RowKey, ProblemLevel>,
   clock: Clock,
 ): { row: CareRow; hasOpenItems: boolean } {
   const care = input.care;
@@ -740,14 +748,17 @@ function buildCareTypeRow(
   const mode: CareMode = care === null ? 'none' : care.modes[key];
   const { openItems, lastDone } = careTypeState(key, input);
   const due = earliestDue(openItems, clock);
+  const problem = problems.get(key);
+  const lowProblem = problem === 'Low';
+  const highProblem = problem === 'High';
 
   let status: RowStatus = { kind: 'none' };
   if (due !== null) {
     status = statusOfDue(due, clock);
-    if (status.kind === 'due' && problems.has(key)) {
+    if (status.kind === 'due' && lowProblem) {
       status = { kind: 'snoozed', days: status.days, date: status.date };
     }
-  } else if (problems.has(key)) {
+  } else if (lowProblem) {
     status = problemStatus(key, input, clock);
   } else if (key === 'water' && input.nextWatering !== null) {
     status = { kind: 'prediction', at: input.nextWatering };
@@ -771,7 +782,7 @@ function buildCareTypeRow(
 
   const row: CareRow = {
     key,
-    alert: alertLevelOf(status),
+    alert: alertLevelOf(status) ?? (highProblem ? 'error' : null),
     status,
     lastDone,
     intervalDays: care !== null && mode === 'interval' ? care.intervals[key] : null,
@@ -784,7 +795,7 @@ function buildCareTypeRow(
   return { row, hasOpenItems };
 }
 
-function buildTextRow(key: 'light' | 'soil', input: CareRowInput, problems: Set<RowKey>): CareRow {
+function buildTextRow(key: 'light' | 'soil', input: CareRowInput, problems: Map<RowKey, ProblemLevel>): CareRow {
   return {
     key,
     alert: key === 'light' && problems.has('light') ? 'error' : null,
@@ -804,7 +815,7 @@ function pruneVisible(row: CareRow, mode: CareMode, hasOpenItem: boolean): boole
 }
 
 export function buildCareRows(input: CareRowInput, clock: Clock): CareRow[] {
-  const problems = problemRows(input.attributes);
+  const problems = problemLevels(input.attributes);
   const rows: CareRow[] = [];
 
   for (const key of CARE_TYPES) {

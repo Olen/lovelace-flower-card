@@ -320,7 +320,7 @@ The advice comes from [OpenPlantbook](https://open.plantbook.io/) and is shown a
 
 How a task row behaves depends on how the plant is set up. You choose with the plant's **"Use … as problem trigger"** checkboxes and the intervals under **Care tasks**. The [Plant Monitor documentation](https://github.com/Olen/homeassistant-plant/blob/main/docs/care-tasks.md#sensor-schedule-or-nothing) explains the details.
 
-- **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. The task closes by itself when the sensor sees that you watered or fertilized. The **Done** button is always outlined here and asks first ("The sensor has not seen a watering. Mark as done anyway?"), for the times the sensor missed it.
+- **The sensor decides** (checkbox checked): when the soil is too dry or the conductivity too low, the row turns red and says *due today*. The task closes by itself when the sensor sees that you watered or fertilized. The **Done** button is always outlined here and asks first ("The sensor has not seen a watering. Mark as done anyway?"), for the times the sensor missed it. A reading **above** its maximum colours the row as a problem but never creates a task, so the card cannot ask you to water an already wet plant.
 - **On a schedule** (checkbox unchecked, interval set): the row shows when the next task is due, with a bar running from the last time it was done to the due date, and a **Done** button.
   - A **solid** button means the task is due or overdue. Press it when you have done the job.
   - An **outlined** button means it is not due yet. Pressing it asks first, so a stray tap doesn't log a job you haven't done.
