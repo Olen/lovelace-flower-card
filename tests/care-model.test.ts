@@ -79,6 +79,10 @@ function problems(...sensorTypes: string[]) {
   return { problems: sensorTypes.map((sensor_type) => ({ sensor_type, status: 'Low' })) };
 }
 
+function problemWithStatus(sensorType: string, status: 'Low' | 'High') {
+  return { problems: [{ sensor_type: sensorType, status }] };
+}
+
 function row(rows: CareRow[], key: RowKey): CareRow {
   const found = rows.find((r) => r.key === key);
   if (!found) {
@@ -188,6 +192,22 @@ describe('buildCareRows water', () => {
     );
     expect(water.alert).toBe('error');
     expect(water.status).toEqual({ kind: 'due_today' });
+    expect(water.done).toBeNull();
+  });
+
+  it('a High moisture problem is not a watering due today', () => {
+    const water = row(
+      buildCareRows(
+        input({
+          care: careInfo({ water: 'sensor' }),
+          attributes: problemWithStatus('moisture', 'High'),
+        }),
+        clock,
+      ),
+      'water',
+    );
+    expect(water.status).toEqual({ kind: 'none' });
+    expect(water.alert).toBe('error');
     expect(water.done).toBeNull();
   });
 
@@ -308,6 +328,38 @@ describe('buildCareRows fertilize', () => {
     }
   });
 
+  it('a High conductivity problem is not a fertilizing due today', () => {
+    const fertilize = row(
+      buildCareRows(
+        input({ care: careInfo({ fertilize: 'sensor' }), attributes: problemWithStatus('conductivity', 'High') }),
+        clock,
+      ),
+      'fertilize',
+    );
+    expect(fertilize.status).toEqual({ kind: 'none' });
+    expect(fertilize.alert).toBe('error');
+    expect(fertilize.done).toBeNull();
+  });
+
+  it('a High problem on one row does not hide a Low problem on another', () => {
+    const rows = buildCareRows(
+      input({
+        care: careInfo({ water: 'sensor', fertilize: 'sensor' }),
+        attributes: {
+          problems: [
+            { sensor_type: 'moisture', status: 'High' },
+            { sensor_type: 'conductivity', status: 'Low' },
+          ],
+        },
+      }),
+      clock,
+    );
+    expect(row(rows, 'water').status).toEqual({ kind: 'none' });
+    expect(row(rows, 'water').alert).toBe('error');
+    expect(row(rows, 'fertilize').status).toEqual({ kind: 'due_today' });
+    expect(row(rows, 'fertilize').alert).toBe('error');
+  });
+
   function problemRow(key: 'water' | 'fertilize', lastDone: Partial<Record<CareType, string>>): CareRow {
     const sensor = key === 'water' ? 'moisture' : 'conductivity';
     return row(buildCareRows(input({ care: careInfo({ [key]: 'sensor' }), attributes: problems(sensor), lastDone }), clock), key);
@@ -368,6 +420,15 @@ describe('buildCareRows light, soil and prune', () => {
     expect(light.texts).toEqual(['Bright']);
     expect(light.status).toEqual({ kind: 'none' });
     expect(light.done).toBeNull();
+  });
+
+  it('alerts on a High light problem too', () => {
+    const light = row(
+      buildCareRows(input({ attributes: { care_sunlight: 'Bright', ...problemWithStatus('dli', 'High') } }), clock),
+      'light',
+    );
+    expect(light.alert).toBe('error');
+    expect(light.status).toEqual({ kind: 'none' });
   });
 
   it('hides light without text and problem', () => {
