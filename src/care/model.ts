@@ -524,15 +524,23 @@ function textsOf(key: RowKey, attributes: Record<string, unknown>): string[] {
   return [];
 }
 
+/** Too much water or fertilizer is not fixed by adding more, so only a low reading makes a care task. */
+function isCareProblem(row: RowKey, status: string | undefined): boolean {
+  if (row === 'water' || row === 'fertilize') {
+    return status === 'Low';
+  }
+  return true;
+}
+
 function problemRows(attributes: Record<string, unknown>): Set<RowKey> {
   const rows = new Set<RowKey>();
   const problems = attributes['problems'];
   if (!Array.isArray(problems)) {
     return rows;
   }
-  for (const problem of problems as { sensor_type?: string }[]) {
+  for (const problem of problems as { sensor_type?: string; status?: string }[]) {
     const row = PROBLEM_ROW[problem.sensor_type ?? ''];
-    if (row) {
+    if (row && isCareProblem(row, problem.status)) {
       rows.add(row);
     }
   }

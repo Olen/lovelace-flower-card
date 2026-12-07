@@ -79,6 +79,10 @@ function problems(...sensorTypes: string[]) {
   return { problems: sensorTypes.map((sensor_type) => ({ sensor_type, status: 'Low' })) };
 }
 
+function highProblems(...sensorTypes: string[]) {
+  return { problems: sensorTypes.map((sensor_type) => ({ sensor_type, status: 'High' })) };
+}
+
 function row(rows: CareRow[], key: RowKey): CareRow {
   const found = rows.find((r) => r.key === key);
   if (!found) {
@@ -308,6 +312,34 @@ describe('buildCareRows fertilize', () => {
     }
   });
 
+  it.each([
+    ['moisture', 'water'],
+    ['conductivity', 'fertilize'],
+  ] as const)('a high %s reading is not a %s task', (sensor, key) => {
+    const careRow = row(
+      buildCareRows(input({ care: careInfo({ [key]: 'sensor' }), attributes: highProblems(sensor) }), clock),
+      key,
+    );
+    expect(careRow.status).toEqual({ kind: 'none' });
+    expect(careRow.alert).toBeNull();
+  });
+
+  it('a high conductivity reading leaves an open fertilize item due, not snoozed', () => {
+    const fertilize = row(
+      buildCareRows(
+        input({
+          care: careInfo({ fertilize: 'sensor' }),
+          items: [item('fertilize', { due: '2026-11-30' })],
+          attributes: highProblems('conductivity'),
+        }),
+        clock,
+      ),
+      'fertilize',
+    );
+    expect(fertilize.status).toEqual({ kind: 'due', days: 7, date: '2026-11-30' });
+    expect(fertilize.alert).toBeNull();
+  });
+
   function problemRow(key: 'water' | 'fertilize', lastDone: Partial<Record<CareType, string>>): CareRow {
     const sensor = key === 'water' ? 'moisture' : 'conductivity';
     return row(buildCareRows(input({ care: careInfo({ [key]: 'sensor' }), attributes: problems(sensor), lastDone }), clock), key);
@@ -368,6 +400,11 @@ describe('buildCareRows light, soil and prune', () => {
     expect(light.texts).toEqual(['Bright']);
     expect(light.status).toEqual({ kind: 'none' });
     expect(light.done).toBeNull();
+  });
+
+  it('alerts on a high dli reading too', () => {
+    const light = row(buildCareRows(input({ attributes: { care_sunlight: 'Bright', ...highProblems('dli') } }), clock), 'light');
+    expect(light.alert).toBe('error');
   });
 
   it('hides light without text and problem', () => {
