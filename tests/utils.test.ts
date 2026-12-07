@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { entityDisplayName, formatStateNumber, numericState, shouldEnableImageLightbox } from '../src/utils/utils';
 import type { HomeAssistant } from 'custom-card-helpers';
-import type { HassEntity } from 'home-assistant-js-websocket';
+import type { HassEntityState } from 'home-assistant-js-websocket';
 
 describe('shouldEnableImageLightbox', () => {
   it('is true when not hidden and a real URL is present', () => {
@@ -18,9 +18,9 @@ describe('shouldEnableImageLightbox', () => {
 });
 
 describe('entityDisplayName', () => {
-  const stateObj = { entity_id: 'plant.monstera', attributes: {} } as unknown as HassEntity;
+  const stateObj = { entity_id: 'plant.monstera', attributes: {} } as unknown as HassEntityState;
   const hass = {
-    formatEntityName: (s: HassEntity, name?: unknown) =>
+    formatEntityName: (s: HassEntityState, name?: unknown) =>
       name === undefined ? `default ${s.entity_id}` : `parts ${JSON.stringify(name)}`,
   } as unknown as HomeAssistant;
   const parts = [{ type: 'area' }, { type: 'device' }] as const;
@@ -41,7 +41,7 @@ describe('entityDisplayName', () => {
 });
 
 describe('numericState', () => {
-  const withState = (state: string) => ({ entity_id: 'sensor.x', state, attributes: {} }) as unknown as HassEntity;
+  const withState = (state: string) => ({ entity_id: 'sensor.x', state, attributes: {} }) as unknown as HassEntityState;
 
   it('reads a number', () => {
     expect(numericState(withState('42.5'))).toBe(42.5);
@@ -56,7 +56,7 @@ describe('numericState', () => {
 });
 
 describe('formatStateNumber', () => {
-  const withState = (state: string) => ({ entity_id: 'sensor.x', state, attributes: {} }) as unknown as HassEntity;
+  const withState = (state: string) => ({ entity_id: 'sensor.x', state, attributes: {} }) as unknown as HassEntityState;
   const english = { language: 'en', number_format: 'language' } as never;
   const decimalComma = { language: 'en', number_format: 'decimal_comma' } as never;
 

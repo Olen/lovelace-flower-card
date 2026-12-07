@@ -1,16 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { HassEntity } from 'home-assistant-js-websocket';
+import { HassEntityState } from 'home-assistant-js-websocket';
 import { extraBarAttributes, validateExtraBars } from '../src/utils/extra-bars';
 import { formatStateNumber } from '../src/utils/utils';
 
-function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntity {
+function entity(entity_id: string, state: string, attributes: Record<string, unknown> = {}): HassEntityState {
   return {
     entity_id, state, attributes,
     last_changed: '', last_updated: '', context: { id: '', parent_id: null, user_id: null },
   };
 }
 
-const states: Record<string, HassEntity> = {
+const states: Record<string, HassEntityState> = {
   'sensor.reservoir': entity('sensor.reservoir', '42.5', { unit_of_measurement: '%', icon: 'mdi:cup-water', friendly_name: 'Reservoir' }),
   'sensor.pot_weight': entity('sensor.pot_weight', '1830', { unit_of_measurement: 'g' }),
   'sensor.offline': entity('sensor.offline', 'unavailable'),
@@ -21,8 +21,8 @@ const states: Record<string, HassEntity> = {
   'sensor.pump_runtime': entity('sensor.pump_runtime', '1.5', { unit_of_measurement: 'h', device_class: 'duration' }),
 };
 const english = { language: 'en', number_format: 'language' } as never;
-const formatState = (state: HassEntity) => formatStateNumber(state, english, undefined);
-const displayName = (state: HassEntity) => String(state.attributes.friendly_name ?? state.entity_id);
+const formatState = (state: HassEntityState) => formatStateNumber(state, english, undefined);
+const displayName = (state: HassEntityState) => String(state.attributes.friendly_name ?? state.entity_id);
 
 describe('extraBarAttributes', () => {
   it('builds a bar from the entity, with 0–100 and its own icon and name by default', () => {

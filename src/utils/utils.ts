@@ -1,9 +1,9 @@
 import { fireEvent, formatNumber, FrontendLocaleData, HomeAssistant } from "custom-card-helpers";
-import { HassEntity } from "home-assistant-js-websocket";
+import { HassEntityState } from "home-assistant-js-websocket";
 import { CardName } from "../types/flower-card-types";
 
 /** The entity's state as a number; NaN when it is blank or not a finite number. */
-export const numericState = (state: HassEntity): number => {
+export const numericState = (state: HassEntityState): number => {
     const text = state.state.trim();
     if (text === "") {
         return NaN;
@@ -14,7 +14,7 @@ export const numericState = (state: HassEntity): number => {
 
 /** The state as a plain number in the user's format, rounded to the entity's display precision if set. */
 export const formatStateNumber = (
-    state: HassEntity,
+    state: HassEntityState,
     locale: FrontendLocaleData | undefined,
     displayPrecision: number | null | undefined,
 ): string => {
@@ -96,12 +96,12 @@ export const shouldEnableImageLightbox = (
 /** The name HA's own cards show: typed text as is, parts composed by HA, else HA's default name. */
 export const entityDisplayName = (
     hass: HomeAssistant,
-    stateObj: HassEntity,
+    stateObj: HassEntityState,
     name?: CardName,
 ): string => {
     if (typeof name === "string" && name) return name;
     const namingHass = hass as HomeAssistant & {
-        formatEntityName: (stateObj: HassEntity, name?: CardName) => string;
+        formatEntityName: (stateObj: HassEntityState, name?: CardName) => string;
     };
     const hasParts = typeof name === "object" && name !== null;
     if (hasParts) {
