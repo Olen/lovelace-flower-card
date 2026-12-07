@@ -49,9 +49,18 @@ if [[ "$version" == *beta* ]]; then
     title="$title (beta)"
 fi
 
-# Only the change lines: the release's own headings would nest inside plant's section
+# Only the change lines of "What's Changed": the release's own headings would nest inside
+# plant's section, and "New Contributors" and the intro are not changes
+change_lines() {
+    printf '%s\n' "$1" | awk '
+        { sub(/\r$/, "") }
+        /^## / { in_changes = /^## What.s Changed/; next }
+        in_changes && /^\* / { print }
+    '
+}
+
 release_body=$(gh release view "v$version" --repo "$CARD_REPO" --json body --jq .body)
-new_notes=$(printf '%s\n' "$release_body" | grep '^\* ' || true)
+new_notes=$(change_lines "$release_body")
 if [ -z "$new_notes" ]; then
     new_notes="* Flower card $version"
 fi
