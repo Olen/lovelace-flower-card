@@ -1,6 +1,7 @@
 import en from './languages/en.json';
 import de from './languages/de.json';
 import nl from './languages/nl.json';
+import ar from './languages/ar.json';
 
 export interface HassLanguageContext {
   language?: string;
@@ -12,7 +13,7 @@ export interface HassLanguageContext {
 
 type Language = Record<string, string>;
 
-const languages: Record<string, Language> = { en, de, nl };
+const languages: Record<string, Language> = { en, de, nl, ar };
 
 export const getHassLanguage = (hass: HassLanguageContext | undefined, fallback = 'en'): string => {
   const language = hass?.locale?.language || hass?.language;
