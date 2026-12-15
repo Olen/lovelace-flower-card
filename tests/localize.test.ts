@@ -3,6 +3,7 @@ import { getHassLanguage, localize, localizeReading, localizeWith } from '../src
 import en from '../src/localize/languages/en.json';
 import de from '../src/localize/languages/de.json';
 import nl from '../src/localize/languages/nl.json';
+import ar from '../src/localize/languages/ar.json';
 
 const CARE_CARD_KEYS = [
   'care_row_water', 'care_row_fertilize', 'care_row_repot', 'care_row_prune', 'care_row_light', 'care_row_soil',
@@ -29,6 +30,10 @@ describe('localize', () => {
 
   it('translates a card string for Dutch', () => {
     expect(localize({ language: 'nl' }, 'settings_full')).toBe('Volledig');
+  });
+
+  it('translates a card string for Arabic', () => {
+    expect(localize({ language: 'ar' }, 'settings_compact')).toBe('مضغوط');
   });
 
   it('falls back to English for an unsupported language', () => {
@@ -63,7 +68,7 @@ describe('localizeReading', () => {
 });
 
 describe('care card strings', () => {
-  const languages: Record<string, Record<string, string>> = { en, de, nl };
+  const languages: Record<string, Record<string, string>> = { en, de, nl, ar };
   for (const [language, strings] of Object.entries(languages)) {
     it(`has every care card string in ${language}`, () => {
       const missing = CARE_CARD_KEYS.filter((key) => !strings[key]);
