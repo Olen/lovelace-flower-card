@@ -13,9 +13,9 @@
   "dependencies": {
     "compression-webpack-plugin": "^12.0.0",
     "custom-card-helpers": "^2.2.1",
-    "home-assistant-js-websocket": "^9.9.0",
+    "home-assistant-js-websocket": "^9.11.0",
     "lit": "^3.3.3",
-    "webpack": "^5.113.0"
+    "webpack": "^5.114.1"
   },
   "scripts": {
     "lint": "eslint \"src/**/*.ts\" \"tests/**/*.ts\"",
